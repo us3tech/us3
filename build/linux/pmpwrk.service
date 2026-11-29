@@ -1,0 +1,12 @@
+[Unit]
+Description=pmpwrk, the Usenet poster
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/pmpwrk serve -no-browser
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,8 +1,10 @@
 {{ define "main" }}
 {{ $icon := resources.Get "brand/turbine.svg" }}
 {{ $rel := partial "release.html" . }}
-{{ $ctx := dict "Tap" site.Params.tap "Folder" (i18n "help_syn_folder") }}
-{{ $names := dict "windows" "Windows" "macos" "macOS" "synology" "Synology" }}
+{{ $tag := "latest" }}
+{{ with $rel }}{{ if strings.Contains .version "-" }}{{ $tag = "beta" }}{{ end }}{{ end }}
+{{ $ctx := dict "Tap" site.Params.tap "Folder" (i18n "help_syn_folder") "Product" "turbine" "Image" (printf "ghcr.io/us3tech/turbine:%s" $tag) }}
+{{ $names := dict "windows" "Windows" "macos" "macOS" "linux" "Linux" "docker" "Docker" "synology" "Synology" }}
 {{ $soon := true }}
 {{ $hasDmg := false }}
 {{ with $rel }}{{ range .files }}{{ if and (eq .product "turbine") (eq .platform "macos") (eq .kind "dmg") }}{{ $hasDmg = true }}{{ end }}{{ end }}{{ end }}
@@ -16,7 +18,7 @@
 </div>
 <p class="lead">{{ i18n "help_lead" }}</p>
 <div class="help-tabs" role="tablist" aria-label="{{ i18n "help_tabs_aria" }}">
-{{- range $i, $p := slice "windows" "macos" "synology" }}
+{{- range $i, $p := slice "windows" "macos" "linux" "docker" "synology" }}
 <button type="button" class="help-tab" role="tab" id="tab-{{ $p }}" data-platform="{{ $p }}" aria-controls="{{ $p }}" aria-selected="{{ if eq $i 0 }}true{{ else }}false{{ end }}">{{ index $names $p }}</button>
 {{- end }}
 </div>
@@ -25,7 +27,7 @@
 
 <section class="wrap help-body">
 <div class="help-main">
-{{- range $p := slice "windows" "macos" "synology" }}
+{{- range $p := slice "windows" "macos" "linux" "docker" "synology" }}
 <div class="help-panel" role="tabpanel" id="{{ $p }}" aria-labelledby="tab-{{ $p }}">
 <h2 class="help-panel-title">{{ index $names $p }}</h2>
 {{- if and (eq $p "synology") $soon }}
@@ -49,7 +51,7 @@
 <p>{{ i18n "help_sum_lead" }}</p>
 <ul>
 {{- range sort $mine "name" }}
-<li><code class="sum-cmd">{{ if eq $p "windows" }}Get-FileHash -Algorithm SHA256 {{ .name }}{{ else }}shasum -a 256 {{ .name }}{{ end }}</code><code class="sum-hash">{{ .sha256 }}</code></li>
+<li><code class="sum-cmd">{{ if eq $p "windows" }}Get-FileHash -Algorithm SHA256 {{ .name }}{{ else if eq $p "linux" }}sha256sum {{ .name }}{{ else }}shasum -a 256 {{ .name }}{{ end }}</code><code class="sum-hash">{{ .sha256 }}</code></li>
 {{- end }}
 </ul>
 </div>

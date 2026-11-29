@@ -253,11 +253,11 @@
 - id: help_macos_1_title
   translation: "Open the disk image, drag turbine to “Applications”"
 - id: help_macos_1_body
-  translation: "Or in the terminal: <code>brew install --cask {{ .Tap }}/turbine</code>"
+  translation: "Or in the terminal: <code>brew trust --tap {{ .Tap }} &amp;&amp; brew install --cask {{ .Tap }}/turbine</code>"
 - id: help_macos_2_title
   translation: "Allow it once on first launch"
 - id: help_macos_2_body
-  translation: "macOS reports that turbine cannot be opened. Open System Settings › Privacy &amp; Security, scroll down and click “Open Anyway” next to turbine."
+  translation: "macOS reports that turbine cannot be opened and offers only “Done” or “Move to Trash”. Choose “Done”, open System Settings › Privacy &amp; Security, scroll down and click “Open Anyway” next to turbine. From macOS 15 this is the only way, a right-click no longer works."
 - id: help_macos_3_title
   translation: "Enter your news server"
 - id: help_macos_3_body
@@ -380,3 +380,45 @@
   translation: "turbine only needs your own account with a Usenet provider. There is no catalogue and no search: it plays what you have a link for."
 - id: tile_turbine_more
   translation: "How turbine works"
+- id: beta_label
+  translation: "Beta"
+- id: dl_tar_lead
+  translation: "Without a package:"
+- id: dl_tar_note
+  translation: ".tar.gz to unpack, for other distributions"
+- id: dl_docker_lead
+  translation: "With Docker:"
+- id: dl_docker_note
+  translation: "For servers and NAS devices, the image works for both architectures"
+- id: help_linux_1_title
+  translation: "Download the package for your system"
+- id: help_linux_1_body
+  translation: "<code>.deb</code> for Debian, Ubuntu and Mint, <code>.rpm</code> for Fedora and openSUSE. Take <code>amd64</code> for Intel and AMD, <code>arm64</code> for ARM devices such as a Raspberry Pi."
+- id: help_linux_2_title
+  translation: "Install the package"
+- id: help_linux_2_body
+  translation: "In the folder of the download: <code>sudo apt install ./{{ .Product }}-*.deb</code>, <code>sudo dnf install ./{{ .Product }}-*.rpm</code> (Fedora) or <code>sudo zypper install ./{{ .Product }}-*.rpm</code> (openSUSE)."
+- id: help_linux_3_title
+  translation: "Start it, if you like at every login"
+- id: help_linux_3_body
+  translation: "Run <code>systemctl --user enable --now turbine</code> and turbine starts with your session. Without it, run <code>turbine</code> in a terminal to start it once."
+- id: help_linux_4_title
+  translation: "Open the page and enter your news server"
+- id: help_linux_4_body
+  translation: "Go to <code>http://localhost:8765</code> in the browser. Enter server, user name and password and click “Test connection”. Done."
+- id: help_docker_1_title
+  translation: "Store your news server once"
+- id: help_docker_1_body
+  translation: "<code>docker run -it --rm -v turbine-config:/config {{ .Image }} login</code> asks for server, user name and password and keeps them in the volume <code>turbine-config</code>."
+- id: help_docker_2_title
+  translation: "Start the container"
+- id: help_docker_2_body
+  translation: "<code>docker run -d --name turbine --restart unless-stopped -v turbine-config:/config -p 8765:8765 {{ .Image }}</code>"
+- id: help_docker_3_title
+  translation: "Open the page"
+- id: help_docker_3_body
+  translation: "Go to <code>http://localhost:8765</code>. On a server or NAS use its address instead of <code>localhost</code>. Add your library links there; the WebDAV share is at <code>/dav/</code> on the same address."
+- id: help_docker_4_title
+  translation: "Update later"
+- id: help_docker_4_body
+  translation: "Pull the image again with <code>docker pull {{ .Image }}</code>, remove the container with <code>docker rm -f turbine</code> and start it as in step 2. Your settings stay in the volume."

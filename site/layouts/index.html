@@ -28,7 +28,7 @@
 <h2 class="tile-wordmark"><img src="{{ $turbineWord.RelPermalink }}" alt="turbine"></h2>
 </div>
 <p class="tile-body">{{ i18n "tile_turbine_body" }}</p>
-<p class="tile-meta">{{ with partial "release.html" . }}{{ i18n "version_label" }} {{ .version }} · {{ end }}<a href="{{ "/turbine/" | relLangURL }}">{{ i18n "tile_turbine_more" }}</a> · <a href="{{ i18n "path_changes" | relLangURL }}">{{ i18n "tile_turbine_news" }}</a> · <a href="{{ i18n "path_help" | relLangURL }}">{{ i18n "tile_turbine_help" }}</a></p>
+<p class="tile-meta">{{ with partial "release.html" . }}{{ i18n "version_label" }} {{ .version }}{{ partial "beta-tag.html" .version }} · {{ end }}<a href="{{ "/turbine/" | relLangURL }}">{{ i18n "tile_turbine_more" }}</a> · <a href="{{ i18n "path_changes" | relLangURL }}">{{ i18n "tile_turbine_news" }}</a> · <a href="{{ i18n "path_help" | relLangURL }}">{{ i18n "tile_turbine_help" }}</a></p>
 </div>
 <div class="tile-downloads">
 {{ partial "downloads.html" (dict "product" "turbine" "page" .) }}

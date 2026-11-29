@@ -384,7 +384,7 @@ func TestFullSet(t *testing.T) {
 		}
 	}
 	mac := panel(t, page, "turbine", "macos")
-	if !strings.Contains(mac, "turbine-0.1.0.dmg") || !strings.Contains(mac, "brew install --cask us3tech/tap/turbine") {
+	if !strings.Contains(mac, "turbine-0.1.0.dmg") || !strings.Contains(mac, "brew install --cask us3tech/tap/turbine") || !strings.Contains(mac, "brew trust --tap us3tech/tap") {
 		t.Error("macos dmg or brew line missing")
 	}
 	syn := panel(t, page, "turbine", "synology")
@@ -823,12 +823,12 @@ func TestHelpPage(t *testing.T) {
 		}
 	}
 	for name, page := range map[string]string{"de": de, "en": en} {
-		for _, id := range []string{"windows", "macos", "synology"} {
+		for _, id := range []string{"windows", "macos", "linux", "docker", "synology"} {
 			if !strings.Contains(page, `role="tabpanel" id="`+id+`"`) || !strings.Contains(page, `aria-controls="`+id+`"`) {
 				t.Errorf("%s help: tab or panel %s missing", name, id)
 			}
 		}
-		if !strings.Contains(page, `role="tablist"`) || strings.Count(page, `role="tab"`) != 3 {
+		if !strings.Contains(page, `role="tablist"`) || strings.Count(page, `role="tab"`) != 5 {
 			t.Errorf("%s help: tablist wiring wrong", name)
 		}
 		if regexp.MustCompile(`\shidden[\s>=]`).MatchString(page) {
@@ -1034,5 +1034,90 @@ func TestInternalLinksResolve(t *testing.T) {
 	}
 	if checked < 50 {
 		t.Fatalf("only %d links checked", checked)
+	}
+}
+
+func linuxFiles(ver string) []relFile {
+	return []relFile{
+		{"turbine", "windows", "amd64", "msi", "turbine-" + ver + "-windows-amd64.msi"},
+		{"turbine", "macos", "arm64", "dmg", "turbine-" + ver + "-macos-arm64.dmg"},
+		{"turbine", "linux", "amd64", "deb", "turbine-" + ver + "-linux-amd64.deb"},
+		{"turbine", "linux", "arm64", "deb", "turbine-" + ver + "-linux-arm64.deb"},
+		{"turbine", "linux", "amd64", "rpm", "turbine-" + ver + "-linux-amd64.rpm"},
+		{"turbine", "linux", "arm64", "rpm", "turbine-" + ver + "-linux-arm64.rpm"},
+		{"turbine", "linux", "amd64", "tar.gz", "turbine-" + ver + "-linux-amd64.tar.gz"},
+		{"turbine", "linux", "arm64", "tar.gz", "turbine-" + ver + "-linux-arm64.tar.gz"},
+	}
+}
+
+func TestBetaReleaseShowsLabelAndLinks(t *testing.T) {
+	pub := buildSite(t, releaseJSON("0.1.0-beta.1", linuxFiles("0.1.0-beta.1")...))
+	for _, path := range []string{"index.html", "de/index.html", "turbine/index.html"} {
+		page := readPage(t, pub, path)
+		if !strings.Contains(page, `<span class="beta-tag">Beta</span>`) {
+			t.Errorf("%s lacks the Beta label", path)
+		}
+		for _, f := range []string{"windows-amd64.msi", "macos-arm64.dmg", "linux-amd64.deb", "linux-arm64.rpm", "linux-amd64.tar.gz"} {
+			want := `https://github.com/us3tech/us3/releases/download/v0.1.0-beta.1/turbine-0.1.0-beta.1-` + f
+			if !strings.Contains(page, want) {
+				t.Errorf("%s lacks %s", path, want)
+			}
+		}
+	}
+	stable := readPage(t, buildSite(t, releaseJSON("0.1.0", linuxFiles("0.1.0")...)), "index.html")
+	if strings.Contains(stable, "beta-tag") {
+		t.Error("stable release carries the Beta label")
+	}
+}
+
+func TestLinuxPanelAppearsOnlyWithLinuxFiles(t *testing.T) {
+	win := readPage(t, buildSite(t, releaseJSON("0.1.0",
+		relFile{"turbine", "windows", "amd64", "msi", "turbine-0.1.0-windows-amd64.msi"})), "index.html")
+	if strings.Contains(win, `data-platform="linux"`) || strings.Contains(win, "docker pull") {
+		t.Error("linux button or docker line without a linux file")
+	}
+	page := readPage(t, buildSite(t, releaseJSON("0.1.0", linuxFiles("0.1.0")...)), "index.html")
+	lin := panel(t, page, "turbine", "linux")
+	for _, s := range []string{"linux-amd64.deb", "linux-arm64.deb", "linux-amd64.rpm", "linux-arm64.rpm",
+		"linux-amd64.tar.gz", "linux-arm64.tar.gz", "docker pull ghcr.io/us3tech/turbine:latest", `data-copy="docker pull`} {
+		if !strings.Contains(lin, s) {
+			t.Errorf("linux panel lacks %q", s)
+		}
+	}
+	if !strings.Contains(page, `<button type="button" class="dl-button"`) || !strings.Contains(page, `data-platform="linux"`) {
+		t.Error("no linux button")
+	}
+}
+
+func TestDockerLineUsesBetaTagForPrereleases(t *testing.T) {
+	beta := panel(t, readPage(t, buildSite(t, releaseJSON("0.1.0-beta.1", linuxFiles("0.1.0-beta.1")...)), "index.html"), "turbine", "linux")
+	if !strings.Contains(beta, "docker pull ghcr.io/us3tech/turbine:beta") || strings.Contains(beta, ":latest") {
+		t.Error("prerelease must pull :beta")
+	}
+	pm := []relFile{{"pmpwrk", "linux", "amd64", "deb", "pmpwrk-0.1.0-linux-amd64.deb"}}
+	page := readPage(t, buildSite(t, releaseJSON("0.1.0", pm...)), "pmpwrk/index.html")
+	if !strings.Contains(panel(t, page, "pmpwrk", "linux"), "docker pull ghcr.io/us3tech/pmpwrk:latest") {
+		t.Error("stable release must pull :latest")
+	}
+}
+
+func TestHelpHasLinuxAndDockerTabs(t *testing.T) {
+	pub := buildSite(t, nil)
+	for _, path := range []string{"help/index.html", "de/hilfe/index.html"} {
+		page := readPage(t, pub, path)
+		for _, id := range []string{"linux", "docker"} {
+			if !strings.Contains(page, `role="tabpanel" id="`+id+`"`) || !strings.Contains(page, `aria-controls="`+id+`"`) {
+				t.Errorf("%s: tab or panel %s missing", path, id)
+			}
+		}
+		if strings.Count(page, `role="tab"`) != 5 {
+			t.Errorf("%s: want five tabs", path)
+		}
+		if !strings.Contains(helpPanel(t, page, "docker"), "ghcr.io/us3tech/turbine") {
+			t.Errorf("%s: docker tab lacks the image", path)
+		}
+		if !strings.Contains(helpPanel(t, page, "linux"), "systemctl --user") {
+			t.Errorf("%s: linux tab lacks the service step", path)
+		}
 	}
 }

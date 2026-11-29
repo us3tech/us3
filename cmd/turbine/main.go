@@ -9,6 +9,7 @@
 //	turbine login            stores the news server access
 //	turbine open <link>      adds a clicked nzblnk: link to the library
 //	turbine register         makes turbine the nzblnk: handler
+//	turbine cleanup          removes what turbine registered with the system
 //	turbine version          prints the version
 //	turbine help             shows this text
 package main
@@ -57,6 +58,8 @@ func main() {
 		cmdOpen(os.Args[2:])
 	case arg == "register":
 		cmdRegister(os.Args[2:])
+	case arg == "cleanup":
+		cmdCleanup(os.Args[2:])
 	case strings.HasPrefix(arg, "-"):
 		// "turbine [serve]": serve is the default, so its own flags need no
 		// subcommand in front of them (docs/web-design.md §2.2).
@@ -89,6 +92,7 @@ func usageText() string {
   turbine login                          store the news server access
   turbine open   <nzblnk:…>              add a link to the library
   turbine register                       let turbine open nzblnk: links
+  turbine cleanup                        remove what turbine registered with the system
   turbine version                        prints the version
   turbine help                           this text
 

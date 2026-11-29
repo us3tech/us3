@@ -22,9 +22,9 @@
 {{- if and (reflect.IsMap $data) (eq (printf "%T" $data.version) "string") $data.version -}}
   {{- $files := slice -}}
   {{- range $data.files -}}
-    {{- if and (reflect.IsMap .) (in (slice "windows" "macos" "synology") .platform)
+    {{- if and (reflect.IsMap .) (in (slice "windows" "macos" "linux" "synology") .platform)
                (in (slice "amd64" "arm64") .arch)
-               (in (slice "msi" "zip" "dmg" "spk") .kind)
+               (in (slice "msi" "zip" "dmg" "spk" "deb" "rpm" "tar.gz") .kind)
                (not (and (eq .platform "macos") (eq .arch "amd64")))
                .name .product -}}
       {{- $files = $files | append . -}}

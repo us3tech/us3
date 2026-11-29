@@ -1,0 +1,12 @@
+[Unit]
+Description=turbine, the Usenet streaming and WebDAV service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/turbine serve -no-browser
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

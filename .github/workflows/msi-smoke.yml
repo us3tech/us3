@@ -1,0 +1,105 @@
+name: msi-smoke
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'build/windows/**'
+      - '.github/workflows/msi-smoke.yml'
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install WiX
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet tool install --global wix --version 5.0.2
+      - name: Build executables
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $ld = '-s -w -X github.com/us3tech/us3/internal/shared/version.Version=0.1.0'
+          foreach ($arch in 'amd64', 'arm64') {
+            $env:GOOS = 'windows'; $env:GOARCH = $arch
+            go build -ldflags $ld -o "dist/turbine-$arch.exe" ./cmd/turbine
+            if ($LASTEXITCODE) { throw "turbine $arch build failed" }
+            go build -ldflags $ld -o "dist/pmpwrk-$arch.exe" ./cmd/pumpwerk
+            if ($LASTEXITCODE) { throw "pmpwrk $arch build failed" }
+          }
+      - name: Build MSIs
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($tool in 'turbine', 'pmpwrk') {
+            foreach ($p in @(@('x64', 'amd64'), @('arm64', 'arm64'))) {
+              wix build "build/windows/$tool.wxs" -arch $p[0] -d Version=0.1.0 `
+                -d "Bin=dist/$tool-$($p[1]).exe" -o "dist/$tool-0.1.0-windows-$($p[1]).msi"
+              if ($LASTEXITCODE) { throw "wix build $tool $($p[0]) failed" }
+            }
+          }
+      - name: Build second turbine MSI (fresh ProductCode, same version)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          wix build build/windows/turbine.wxs -arch x64 -d Version=0.1.0 `
+            -d Bin=dist/turbine-amd64.exe -o dist/turbine-upgrade.msi
+          if ($LASTEXITCODE) { throw 'wix build (second turbine MSI) failed' }
+      - name: Install turbine and pmpwrk (x64)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($tool in 'turbine', 'pmpwrk') {
+            $msi = (Resolve-Path "dist/$tool-0.1.0-windows-amd64.msi").Path
+            $p = Start-Process msiexec -Wait -PassThru -ArgumentList '/i', $msi, '/qn', 'LAUNCH=0', '/l*v', "$PWD\dist\install-$tool.log"
+            if ($p.ExitCode) { throw "install $tool exit $($p.ExitCode)" }
+            $exe = Join-Path $env:LOCALAPPDATA "Programs\$tool\$tool.exe"
+            if (-not (Test-Path $exe)) { throw "missing $exe" }
+          }
+      - name: Register, then upgrade over the first install
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $upgradeCode = '{D3F797B1-E687-42FF-9882-F4C95C12728D}'
+          $installer = New-Object -ComObject WindowsInstaller.Installer
+          $before = @($installer.RelatedProducts($upgradeCode))
+          if ($before.Count -ne 1) { throw "expected one turbine product, got $($before.Count)" }
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\turbine\turbine.exe'
+          & $exe register
+          if ($LASTEXITCODE) { throw "register exit $LASTEXITCODE" }
+          if (-not (Test-Path 'HKCU:\Software\Classes\nzblnk')) { throw 'register did not create nzblnk handler' }
+          $msi = (Resolve-Path 'dist/turbine-upgrade.msi').Path
+          $p = Start-Process msiexec -Wait -PassThru -ArgumentList '/i', $msi, '/qn', 'LAUNCH=0', '/l*v', "$PWD\dist\upgrade-turbine.log"
+          if ($p.ExitCode) { throw "upgrade exit $($p.ExitCode)" }
+          $after = @($installer.RelatedProducts($upgradeCode))
+          if ($after.Count -ne 1) { throw "expected exactly one turbine product after upgrade, got $($after.Count)" }
+          if ($after[0] -eq $before[0]) { throw 'ProductCode unchanged: upgrade path not exercised' }
+          if (-not (Test-Path $exe)) { throw 'turbine.exe gone after upgrade' }
+          if (-not (Test-Path 'HKCU:\Software\Classes\nzblnk')) { throw 'cleanup ran during upgrade: nzblnk handler lost' }
+      - name: Uninstall
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = New-Object -ComObject WindowsInstaller.Installer
+          $code = @($installer.RelatedProducts('{D3F797B1-E687-42FF-9882-F4C95C12728D}'))[0]
+          $p = Start-Process msiexec -Wait -PassThru -ArgumentList '/x', $code, '/qn', '/l*v', "$PWD\dist\uninstall-turbine.log"
+          if ($p.ExitCode) { throw "uninstall turbine exit $($p.ExitCode)" }
+          $msi = (Resolve-Path 'dist/pmpwrk-0.1.0-windows-amd64.msi').Path
+          $p = Start-Process msiexec -Wait -PassThru -ArgumentList '/x', $msi, '/qn', '/l*v', "$PWD\dist\uninstall-pmpwrk.log"
+          if ($p.ExitCode) { throw "uninstall pmpwrk exit $($p.ExitCode)" }
+      - name: Verify cleanup
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path 'HKCU:\Software\Classes\nzblnk') { throw 'nzblnk handler left behind' }
+          foreach ($tool in 'turbine', 'pmpwrk') {
+            $dir = Join-Path $env:LOCALAPPDATA "Programs\$tool"
+            if ((Test-Path $dir) -and (Get-ChildItem $dir -Force | Select-Object -First 1)) { throw "$dir not empty" }
+          }
+      - name: Upload msiexec logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: msiexec-logs
+          path: dist/*.log

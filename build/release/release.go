@@ -45,7 +45,8 @@ func zipName(tool, ver, goos, arch string) string {
 
 // run builds every target from the module at root into out. version may
 // carry the leading v of a tag; date (2006-01-02) goes into release.json.
-func run(root, out, version, date string) error {
+// only limits the run to some platforms; nil builds all of them.
+func run(root, out, version, date string, only []string) error {
 	ver := strings.TrimPrefix(version, "v")
 	if err := os.RemoveAll(out); err != nil {
 		return err
@@ -60,6 +61,13 @@ func run(root, out, version, date string) error {
 	defer os.RemoveAll(work)
 
 	for _, t := range targets() {
+		platform := "windows"
+		if t.goos == "darwin" {
+			platform = "macos"
+		}
+		if !wants(only, platform) {
+			continue
+		}
 		name := zipName(t.tool, ver, t.goos, t.arch)
 		fmt.Println("building", name)
 		bin := filepath.Join(work, t.goos+"-"+t.arch, t.tool)
@@ -79,12 +87,21 @@ func run(root, out, version, date string) error {
 			if err := assembleBundle(stage, t.tool, ver, bin, icns); err != nil {
 				return err
 			}
-			signAdHoc(filepath.Join(stage, t.tool+".app"))
+			app := filepath.Join(stage, t.tool+".app")
+			signAdHoc(app)
+			if err := maybeBuildDMG(out, ver, t.tool, app); err != nil {
+				return err
+			}
 		}
 		if err := os.WriteFile(filepath.Join(stage, "README.txt"), []byte(readmeFor(t.tool, t.goos)), 0o644); err != nil {
 			return err
 		}
 		if err := zipDir(filepath.Join(out, name), stage); err != nil {
+			return err
+		}
+	}
+	if wants(only, "linux") {
+		if err := buildLinux(root, out, work, version); err != nil {
 			return err
 		}
 	}

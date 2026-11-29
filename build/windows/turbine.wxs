@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Per-user MSI for turbine (WiX v5). No elevation; installs to %LocalAppData%\Programs\turbine.
+
+  UpgradeCode: D3F797B1-E687-42FF-9882-F4C95C12728D
+  Generated once. NEVER CHANGE: it is what lets a newer MSI replace an older one.
+
+  Build:
+    wix build build/windows/turbine.wxs -arch x64 -d Version=0.1.0 -d Bin=<path>\turbine.exe -o turbine.msi
+
+  No Start menu shortcut here: the program creates its own entries on first start.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="turbine" Manufacturer="The US3 Authors" Version="$(var.Version)"
+           UpgradeCode="D3F797B1-E687-42FF-9882-F4C95C12728D" Scope="perUser" Compressed="yes">
+    <SummaryInformation Description="turbine" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Same-version upgrades let beta.2 (ProductVersion 0.1.0) replace beta.1. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of turbine is already installed." />
+
+    <Icon Id="AppIcon" SourceFile="build\desktop\turbine\app.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+
+    <!-- LAUNCH=0 suppresses the first start after install (used by the smoke test). -->
+    <Property Id="LAUNCH" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="turbine">
+          <Component Id="MainExe" Guid="*">
+            <File Id="AppExe" Name="turbine.exe" Source="$(var.Bin)" KeyPath="no" />
+            <RegistryValue Root="HKCU" Key="Software\US3\turbine" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+            <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+            <RemoveFolder Id="RemoveProgramsDir" Directory="ProgramsDir" On="uninstall" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Level="1">
+      <ComponentRef Id="MainExe" />
+    </Feature>
+
+    <!-- Removes handlers and menu entries the program created itself. Skipped when
+         an upgrade removes the old product; the new one keeps its registrations. -->
+    <CustomAction Id="CleanupApp" FileRef="AppExe" ExeCommand="cleanup"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="LaunchApp" FileRef="AppExe" ExeCommand=""
+                  Execute="immediate" Impersonate="yes" Return="asyncNoWait" />
+
+    <InstallExecuteSequence>
+      <Custom Action="CleanupApp" Before="RemoveFiles"
+              Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="LaunchApp" After="InstallFinalize"
+              Condition="NOT Installed AND LAUNCH=&quot;1&quot;" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

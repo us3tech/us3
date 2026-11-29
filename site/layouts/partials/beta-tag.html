@@ -1,0 +1,2 @@
+{{- /* Label next to a pre-release version (design §7); the argument is the version string. */ -}}
+{{- if strings.Contains . "-" }} <span class="beta-tag">{{ i18n "beta_label" }}</span>{{ end -}}

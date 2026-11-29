@@ -55,8 +55,9 @@ icons:
 	cp build/desktop/pmpwrk/app-256.png cmd/pumpwerk/icons/app-256.png
 	cp build/desktop/turbine/app-256.png cmd/turbine/icons/app-256.png
 
-# Baut beide Werkzeuge für Windows (amd64, arm64) und macOS (arm64) und schreibt
-# die sechs ZIPs und release.json nach dist/ (docs/release-design.md §6).
+# Baut lokal alle Pakete dieses Rechners nach dist/: Windows- und macOS-ZIPs,
+# unter macOS auch die DMGs, dazu die Linux-Pakete und release.json
+# (docs/release-design.md §6). MSIs entstehen nur im Workflow.
 release:
 	GO=$(GO) $(GO) run ./build/release -version $(VERSION) -out dist
 

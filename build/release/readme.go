@@ -5,14 +5,24 @@ import "strings"
 // readme is the README.txt of a ZIP: English first, German below
 // (docs/release-design.md §7). {tool} stands for the tool's name.
 func readme(goos string) string {
-	if goos == "windows" {
+	switch goos {
+	case "windows":
 		return readmeWindows
+	case "linux":
+		return readmeLinux
 	}
 	return readmeMac
 }
 
 func readmeFor(tool, goos string) string {
-	return strings.ReplaceAll(readme(goos), "{tool}", tool)
+	r := readme(goos)
+	fuseEN, fuseDE := "", ""
+	if tool == "turbine" {
+		fuseEN, fuseDE = fuseNoteEN, fuseNoteDE
+	}
+	r = strings.ReplaceAll(r, "{fuse_en}", fuseEN)
+	r = strings.ReplaceAll(r, "{fuse_de}", fuseDE)
+	return strings.ReplaceAll(r, "{tool}", tool)
 }
 
 const readmeWindows = `{tool} for Windows
@@ -98,3 +108,38 @@ Einstellungen und Protokoll liegen in ~/Library/Application Support/us3
 (das Protokoll heißt {tool}.log). Zum Beenden das Symbol in der Menüleiste
 anklicken und "Beenden" wählen.
 `
+
+const readmeLinux = `{tool} for Linux
+===============
+
+Install the .deb or .rpm package, or unpack the .tar.gz and put {tool}
+somewhere on your PATH. The packages also install a systemd user unit;
+it is not switched on by itself:
+
+    systemctl --user enable --now {tool}
+
+With the .tar.gz, copy {tool}.service to ~/.config/systemd/user/ first
+and change ExecStart to where you put {tool}.
+
+Settings and log are in ~/.config/us3 (the log is {tool}.log).
+{fuse_en}
+
+{tool} für Linux
+================
+
+Das Paket (.deb oder .rpm) installieren oder das .tar.gz entpacken und
+{tool} in den PATH legen. Die Pakete bringen außerdem eine systemd-
+Benutzereinheit mit; sie ist nicht von selbst eingeschaltet:
+
+    systemctl --user enable --now {tool}
+
+Beim .tar.gz zuerst {tool}.service nach ~/.config/systemd/user/ kopieren
+und ExecStart auf den Ort von {tool} setzen.
+
+Einstellungen und Protokoll liegen in ~/.config/us3 (das Protokoll heißt
+{tool}.log).
+{fuse_de}
+`
+
+const fuseNoteEN = "\nturbine mount needs fuse3 (the packages require it; with the .tar.gz install it yourself).\n"
+const fuseNoteDE = "\nturbine mount braucht fuse3 (die Pakete verlangen es; beim .tar.gz selbst installieren).\n"

@@ -11,7 +11,7 @@
 <p class="pm-tagline">{{ i18n "tb_tagline" }}</p>
 <p class="lead">{{ i18n "tb_lead" }}</p>
 {{ partial "downloads.html" (dict "product" "turbine" "page" .) }}
-<p class="tile-meta">{{ with partial "release.html" . }}{{ i18n "version_label" }} {{ .version }} · {{ end }}<a href="{{ i18n "path_changes" | relLangURL }}">{{ i18n "tile_turbine_news" }}</a> · <a href="{{ i18n "path_help" | relLangURL }}">{{ i18n "tile_turbine_help" }}</a></p>
+<p class="tile-meta">{{ with partial "release.html" . }}{{ i18n "version_label" }} {{ .version }}{{ partial "beta-tag.html" .version }} · {{ end }}<a href="{{ i18n "path_changes" | relLangURL }}">{{ i18n "tile_turbine_news" }}</a> · <a href="{{ i18n "path_help" | relLangURL }}">{{ i18n "tile_turbine_help" }}</a></p>
 </div>
 <div class="care" aria-hidden="true">
 <div class="care-head"><span>{{ i18n "tb_lib_title" }}</span><span>{{ i18n "tb_lib_count" }}</span></div>

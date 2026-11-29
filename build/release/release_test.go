@@ -70,6 +70,26 @@ func TestClassifyRecognisesEveryTargetZip(t *testing.T) {
 	}
 }
 
+func TestClassifyLinuxAndPrerelease(t *testing.T) {
+	cases := []struct {
+		name, product, platform, arch, kind string
+		ok                                  bool
+	}{
+		{"turbine-0.1.0-beta.1-linux-arm64.deb", "turbine", "linux", "arm64", "deb", true},
+		{"turbine-0.1.0-beta.1-linux-amd64.rpm", "turbine", "linux", "amd64", "rpm", true},
+		{"pmpwrk-0.1.0-beta.1-linux-amd64.tar.gz", "pmpwrk", "linux", "amd64", "tar.gz", true},
+		{"turbine-0.1.0-beta.1-macos-arm64.dmg", "turbine", "macos", "arm64", "dmg", true},
+		{"turbine-0.1.0-beta.1-windows-amd64.msi", "turbine", "windows", "amd64", "msi", true},
+		{"turbine-0.1.0-linux-amd64.tar.gz.sha256", "", "", "", "", false},
+	}
+	for _, c := range cases {
+		p, pl, a, k, ok := classify(c.name)
+		if p != c.product || pl != c.platform || a != c.arch || k != c.kind || ok != c.ok {
+			t.Errorf("classify(%q) = %q %q %q %q %v", c.name, p, pl, a, k, ok)
+		}
+	}
+}
+
 func TestWriteManifest(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "turbine-0.1.0-windows-amd64.zip"), []byte("abc"), 0o644); err != nil {
@@ -258,5 +278,36 @@ func TestBuiltBinaryReportsVersion(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "9.9.9-test") {
 		t.Errorf("output %q does not report the injected version", out)
+	}
+}
+
+func TestManifestCommandWritesReleaseJSON(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{
+		"turbine-0.1.0-beta.1-linux-amd64.deb",
+		"turbine-0.1.0-beta.1-windows-arm64.msi",
+		"pmpwrk-0.1.0-beta.1-macos-arm64.dmg",
+		"notes.txt",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(n), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := manifestCommand([]string{"-dir", dir, "-version", "v0.1.0-beta.1", "-date", "2026-12-01"}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "release.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m manifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.Version != "0.1.0-beta.1" || m.Date != "2026-12-01" || len(m.Files) != 3 {
+		t.Fatalf("manifest = %+v", m)
+	}
+	if err := manifestCommand([]string{"-dir", dir}); err == nil {
+		t.Error("missing -version must fail")
 	}
 }

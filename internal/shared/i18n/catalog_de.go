@@ -177,6 +177,7 @@ var catalogDE = map[string]string{
   pmpwrk nzb    [-group G] [-o file.nzb] <token>
   pmpwrk info   <token>                  metrics and message IDs
   pmpwrk fetch  [-o file.zip] <token>    like a classic downloader
+  pmpwrk cleanup                         removes what pmpwrk registered with the system
   pmpwrk version                         prints the version
 
 Credentials come from US3_ACCESS (user:password) or
@@ -200,6 +201,7 @@ fetch work without one.
   pmpwrk nzb    [-group G] [-o datei.nzb] <token>
   pmpwrk info   <token>                  Kennzahlen und Message-IDs
   pmpwrk fetch  [-o datei.zip] <token>   wie ein klassischer Downloader
+  pmpwrk cleanup                         entfernt, was pmpwrk im System angemeldet hat
   pmpwrk version                         gibt die Version aus
 
 Zugangsdaten kommen aus US3_ACCESS (benutzer:passwort) oder
@@ -273,6 +275,7 @@ kommen ohne aus.
   turbine login                          store the news server access
   turbine open   <nzblnk:…>              add a link to the library
   turbine register                       let turbine open nzblnk: links
+  turbine cleanup                        remove what turbine registered with the system
   turbine version                        prints the version
   turbine help                           this text
 
@@ -295,6 +298,7 @@ from the access file turbine login writes.
   turbine login                          den Zugang zum Newsserver speichern
   turbine open   <nzblnk:…>              einen Link in die Bibliothek eintragen
   turbine register                       nzblnk:-Links mit turbine öffnen
+  turbine cleanup                        entfernt, was turbine im System angemeldet hat
   turbine version                        gibt die Version aus
   turbine help                           dieser Text
 
@@ -344,7 +348,9 @@ NNTP_USER/NNTP_PASS, zuletzt aus der access-Datei, die turbine login schreibt.
 	"Mounting library %s on %s.\n":                                                                                               "Hänge Bibliothek %[1]s in %[2]s ein.\n",
 	"turbine mount needs FUSE, which only Linux offers here. Serve the library with turbine dav and mount it with rclone mount.": "turbine mount braucht FUSE, und das gibt es hier nur unter Linux. Die Bibliothek mit turbine dav freigeben und mit rclone mount einhängen.",
 
-	// cmd/turbine: open, register
+	// cmd/turbine: open, register, cleanup
+	"Could not remove the start at login entry: %v":                               "Der Eintrag für den Start bei der Anmeldung konnte nicht entfernt werden: %v",
+	"Could not remove the Start menu entry: %v":                                   "Der Startmenü-Eintrag konnte nicht entfernt werden: %v",
 	"%s could not be added to the library: %v":                                    "%s konnte nicht in die Bibliothek eingetragen werden: %v",
 	"%s is already in the library.":                                               "%s steht schon in der Bibliothek.",
 	"%s is in the library now.":                                                   "%s steht jetzt in der Bibliothek.",

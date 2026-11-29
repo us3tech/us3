@@ -16,7 +16,7 @@ label = "DE"
 [params]
 repo = "us3tech/us3"
 tap = "us3tech/tap"
-releaseURL = "https://github.com/us3tech/us3/releases/latest/download/release.json"
+releaseURL = ""
 
 [markup.goldmark.renderer]
 unsafe = false

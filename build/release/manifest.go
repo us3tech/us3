@@ -30,7 +30,10 @@ type manifest struct {
 	Files   []manifestFile `json:"files"`
 }
 
-var nameRE = regexp.MustCompile(`^([a-z]+)-(.+)-(windows|macos|synology)-(amd64|arm64|x64|armv8|x86_64)\.(zip|msi|dmg|spk)$`)
+// The version group is greedy and may contain dashes, so pre-releases such as
+// 0.1.0-beta.1 are matched as a whole. A checksum file such as
+// turbine-0.1.0-linux-amd64.tar.gz.sha256 does not match because of the $ anchor.
+var nameRE = regexp.MustCompile(`^([a-z]+)-(.+)-(windows|macos|linux|synology)-(amd64|arm64|x64|armv8|x86_64)\.(zip|msi|dmg|spk|deb|rpm|tar\.gz)$`)
 
 // classify reads product, platform, architecture and kind from a release
 // file name. Architectures are normalised to amd64 and arm64.

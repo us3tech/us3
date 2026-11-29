@@ -7,6 +7,7 @@
 //	pmpwrk nzb     <token>     writes an NZB for classic downloaders
 //	pmpwrk info    <token>     shows the derived metrics
 //	pmpwrk fetch   <token>     downloads it back, like a foreign client would
+//	pmpwrk cleanup             removes what pmpwrk registered with the system
 //	pmpwrk version             prints the version
 package main
 
@@ -47,6 +48,8 @@ func main() {
 		cli.Info(args)
 	case "fetch":
 		cli.Fetch(args)
+	case "cleanup":
+		cmdCleanup(args)
 	case "version":
 		fmt.Println("pmpwrk", version.String())
 	default:
@@ -88,6 +91,7 @@ func usage() {
   pmpwrk nzb    [-group G] [-o file.nzb] <token>
   pmpwrk info   <token>                  metrics and message IDs
   pmpwrk fetch  [-o file.zip] <token>    like a classic downloader
+  pmpwrk cleanup                         removes what pmpwrk registered with the system
   pmpwrk version                         prints the version
 
 Credentials come from US3_ACCESS (user:password) or

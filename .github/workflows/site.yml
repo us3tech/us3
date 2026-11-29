@@ -41,6 +41,10 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP/hugo" hugo
           echo "$RUNNER_TEMP/hugo" >> "$GITHUB_PATH"
       - uses: actions/configure-pages@v5
+      - name: Fetch release data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: build/site-release.sh "$GITHUB_REPOSITORY" site/data
       - run: make site
       - uses: actions/upload-pages-artifact@v3
         with:

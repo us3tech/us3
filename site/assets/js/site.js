@@ -9,6 +9,7 @@ function detectPlatform() {
   if (/windows/i.test(ua)) return 'windows';
   // iPadOS in desktop mode reports a Macintosh UA but has a touch screen.
   if (/mac os x|macintosh|macos/i.test(ua)) return navigator.maxTouchPoints > 1 ? '' : 'macos';
+  if (/linux|x11/i.test(ua) && !/android/i.test(navigator.userAgent || '')) return 'linux';
   return '';
 }
 
@@ -63,7 +64,7 @@ for (const list of document.querySelectorAll('[role=tablist]')) {
     });
   });
   const fragment = location.hash.replace(/^#/, '');
-  const fromHash = /^(windows|macos|synology)$/.test(fragment) && tabs.find((t) => tabPlatform(t) === fragment);
+  const fromHash = /^(windows|macos|linux|docker|synology)$/.test(fragment) && tabs.find((t) => tabPlatform(t) === fragment);
   const initial = fromHash || tabs.find((t) => tabPlatform(t) === platform) || tabs.find((t) => t.getAttribute('aria-selected') === 'true') || tabs[0];
   select(initial, false);
 }

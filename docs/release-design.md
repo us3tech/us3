@@ -208,15 +208,18 @@ only: no Intel Mac build), no universal binary (desktop-design.md §5:
 | `turbine-<ver>-windows-amd64.zip`, `…-arm64.zip` | `turbine.exe`, `README.txt` |
 | `pmpwrk-<ver>-macos-arm64.zip` | `pmpwrk.app`, `README.txt` |
 | `turbine-<ver>-macos-arm64.zip` | `turbine.app`, `README.txt` |
+| `<tool>-<ver>-windows-<amd64\|arm64>.msi` | per-user installer (CI only) |
+| `<tool>-<ver>-macos-arm64.dmg` | disk image with the app (macOS only) |
+| `<tool>-<ver>-linux-<amd64\|arm64>.{tar.gz,deb,rpm}` | Linux packages |
 | `release.json` | manifest of the files above (schema below) |
 
   `<ver>` without the leading `v`. ZIPs are written by the Go program
   `build/release` with `archive/zip` (§12.3). The tools run through `go
   run pkg@version`, pinned, out of `go.mod`.
-- `release.json` is written last, by `writeManifest`, into `dist/`
+- `release.json` is written last, by `writeManifest` (also `release manifest -dir D -version V`), into `dist/`
   (the `-date YYYY-MM-DD` flag defaults to today in UTC). It lists every
   file in `dist/` whose name matches
-  `<tool>-<ver>-<windows|macos|synology>-<arch>.<zip|msi|dmg|spk>`, sorted
+  `<tool>-<ver>-<windows|macos|linux|synology>-<arch>.<zip|msi|dmg|spk|deb|rpm|tar.gz>`, sorted
   by name, never itself:
 
   ```json
@@ -231,22 +234,38 @@ only: no Intel Mac build), no universal binary (desktop-design.md §5:
   }
   ```
 
-  `platform` is `windows`, `macos` or `synology`; `arch` is `amd64` or
-  `arm64` (`x64`/`x86_64` and `armv8` in names are normalised); `kind` is
-  `zip`, `msi`, `dmg` or `spk`. The website reads this file. MSI/DMG name
+  `platform` is `windows`, `macos`, `linux` or `synology`; `arch` is
+  `amd64` or `arm64` (`x64`/`x86_64` and `armv8` in names are normalised);
+  `kind` is `zip`, `msi`, `dmg`, `deb`, `rpm`, `tar.gz` or `spk`. The website reads this file. MSI/DMG name
   forms are fixed by their package projects, which extend `classify`.
-- **Publishing:** pushing a tag `v*` runs `.github/workflows/release.yml` on
-  `macos-latest` (for `codesign`): `make release VERSION="${GITHUB_REF_NAME#v}"`,
-  then `gh release create --draft --verify-tag` with the ZIPs and
-  `release.json`, then `gh release edit --draft=false`. Tags containing `-`
-  get `--prerelease` and so never become "latest". The site fetches
-  `https://github.com/<repo>/releases/latest/download/release.json` at build
-  time (`releaseURL` in `site/hugo.toml`) and builds download URLs as
+- **Publishing:** pushing a tag `v*` runs `.github/workflows/release.yml`,
+  one job per runner, all with the version `${GITHUB_REF_NAME#v}`:
+  `linux` (ubuntu) runs `go run ./build/release -only linux,windows` for the
+  tar.gz/deb/rpm packages and the Windows ZIPs (artifact `dist-linux`);
+  `macos` (`macos-latest`, for `codesign` and `hdiutil`) runs `-only macos`
+  for the ZIPs and DMGs (`dist-macos`); `windows` (`windows-latest`) builds
+  the executables with the same flags, then one MSI per tool and
+  architecture with `wix build` (`dist-windows`; the MSI `Version` is the
+  version without its pre-release suffix, `0.1.0-beta.1` becomes `0.1.0`);
+  `docker` (needs `linux`, `macos` and `windows`, so nothing is pushed when a package job fails; `packages: write`) builds the images from the `dist-linux` tarballs (`build/docker/*.Dockerfile`, `docs/docker.md`). `publish` needs all four: it
+  downloads every `dist-*` artifact into one `dist/`, runs
+  `go run ./build/release manifest -dir dist -version <ver>` to write
+  `release.json` over all files, then `gh release create --draft
+  --verify-tag` with `dist/*`, then `gh release edit --draft=false`. Tags
+  containing `-` get `--prerelease` and so never become "latest". File names
+  are `<tool>-<ver>-<platform>-<arch>.<kind>`, for example
+  `turbine-0.1.0-windows-amd64.msi`. Download URLs are built as
   `releases/download/v<version>/<name>`, which is why `version` carries no
   leading `v`. Events created by `GITHUB_TOKEN` trigger no workflows, so
-  `release.yml` (with `actions: write`) runs `gh workflow run site.yml --ref main`
-  after a stable release; `site.yml`'s `release: published` trigger covers
-  releases published by hand.
+  `publish` (with `actions: write`) runs `gh workflow run site.yml --ref main`
+  after every release, pre-releases included, and, when the secret
+  `TAP_TOKEN` is set, `gh workflow run bump.yml -R us3tech/homebrew-tap`;
+  `site.yml`'s `release: published` trigger covers releases published by hand.
+  The site does not simply take `latest`: `build/site-release.sh` picks the
+  newest stable release and, while none exists, the newest pre-release, and
+  reads its `release.json`. After a partial publish (the draft exists, the
+  upload or the edit failed), delete the draft release, then re-run
+  `publish`.
 - The existing targets (`pmpwrk`, `turbine`, `synology`, tests) stay.
 
 ## 7. README in the ZIP

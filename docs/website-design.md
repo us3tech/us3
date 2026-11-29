@@ -298,16 +298,18 @@ emptied as things ship.
 | Platform | Primary (accent cards) | Secondary | Notes |
 |---|---|---|---|
 | Windows | MSI for x64 and for ARM64, side by side | ZIP x64, ZIP ARM64 ("turbine.exe ohne Installation, zum Beispiel für den USB-Stick") | |
-| macOS | DMG, Apple Silicon only | Homebrew: `brew install --cask us3tech/tap/turbine` with a copy button, "Updates dann mit brew upgrade" | no Intel build |
+| macOS | DMG, Apple Silicon only | Homebrew: `brew trust --tap us3tech/tap && brew install --cask us3tech/tap/turbine` with a copy button, "Updates dann mit brew upgrade" | no Intel build |
+| Linux | `.deb` and `.rpm`, each for amd64 and arm64, side by side | `.tar.gz` per architecture ("Ohne Paket: .tar.gz zum Entpacken"), then the Docker line: `docker pull ghcr.io/us3tech/<tool>:<tag>` with a copy button | tag `beta` for versions containing `-`, else `latest`; the panel needs a Linux file in the release, the Docker line shows only with it |
 | Synology | SPK x86_64 ("Intel / AMD") and armv8 ("ARM 64 Bit") | — | "Ab DSM 7.0", where to find the CPU model |
 
-The three platform buttons carry the platform's glyph and name (Synology:
+The platform buttons carry the platform's glyph (Linux: the Tux mark of Simple Icons, CC0) and name (Synology:
 its wordmark alone). A click opens that platform's panel inside the tile,
 a second click closes it; no pop-up. Each card shows the file name and a
 download arrow. Every panel ends with "Hilfe beim Installieren? So geht's
 weiter." linking the matching tab of §6.4.
 
-pmpwrk's page offers Windows and macOS the same way.
+pmpwrk's page offers Windows, macOS and Linux the same way. A version containing
+`-` carries a "Beta" label next to the version number, in both languages.
 
 **A card exists only if its file is in the release** (§9). Today's release
 builds six ZIPs; MSI, DMG, the tap, Windows ARM64 MSI and the SPKs are
@@ -365,23 +367,22 @@ share one version and one release today, so `product` sits on each file:
 ```
 
 `product` is `turbine` or `pmpwrk`; `kind` one of `msi`, `zip`, `dmg`,
-`spk`; `arch` one of `amd64`, `arm64`; `platform` one of `windows`, `macos`,
-`synology`. Unknown values are skipped, not errors. The Homebrew line is
+`spk`, `deb`, `rpm`, `tar.gz`; `arch` one of `amd64`, `arm64`; `platform` one of `windows`, `macos`,
+`linux`, `synology`. Unknown values are skipped, not errors. The Homebrew line is
 shown when a turbine `dmg` exists (the cask points at it).
 
 The site reads the file **at build time**, so the published HTML carries
 version, date, names and sizes, and a visitor's browser makes no request
-anywhere. Hugo fetches
-`https://github.com/<repo>/releases/latest/download/release.json` — a plain
-download, not the rate-limited API — or `site/data/release.json` if that
-exists (for offline builds and tests; ignored by git). A failed fetch counts
+anywhere. The site workflow fetches the file with `build/site-release.sh` into
+`site/data/release.json` (ignored by git), which Hugo reads; offline builds
+and tests write the same file. A failed fetch counts
 as "no release" (§7), with a warning in the build log. The download links
 point at the release assets on GitHub.
 
 **Order in the release workflow:** create the release as a draft, upload all
 packages and `release.json`, then publish. Publishing is what triggers the
 site build (§10), so the file is always there when the site looks for it.
-Pre-releases are never "latest" and never reach the site.
+The site shows the newest stable release. Until there is one, it shows the newest pre-release with the Beta label. After the first stable release, pre-releases no longer appear.
 
 ## 10. Hosting and publishing
 
