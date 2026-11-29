@@ -212,7 +212,7 @@ html{scroll-behavior:smooth}
 .pm-title img{width:64px;height:64px;border-radius:13px}
 .pm-title h1{font-size:48px;line-height:1}
 .pm-tagline{margin:0;font:600 28px/1.25 var(--font-head);letter-spacing:-.01em}
-.care{flex:1 1 420px;min-width:0;border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:18px;display:flex;flex-direction:column;gap:12px;font-size:14px}
+.care{flex:1 1 420px;min-width:0;align-self:flex-start;border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:18px;display:flex;flex-direction:column;gap:12px;font-size:14px}
 .care-head{display:flex;justify-content:space-between;color:var(--text-3);font:400 12px var(--font-mono);letter-spacing:.06em;text-transform:uppercase}
 .care-row{display:grid;grid-template-columns:10px minmax(0,1fr) 8.5em;gap:12px;align-items:center;padding:10px 12px;border-radius:8px;background:var(--panel)}
 .care-dot{width:10px;height:10px;border-radius:5px}
