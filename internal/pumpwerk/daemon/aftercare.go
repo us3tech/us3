@@ -1,0 +1,595 @@
+package daemon
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"time"
+
+	"github.com/us3tech/us3/internal/pumpwerk/config"
+	"github.com/us3tech/us3/internal/pumpwerk/health"
+	"github.com/us3tech/us3/internal/pumpwerk/rescue"
+	"github.com/us3tech/us3/internal/pumpwerk/state"
+	"github.com/us3tech/us3/internal/pumpwerk/upload"
+	"github.com/us3tech/us3/internal/shared/i18n"
+	"github.com/us3tech/us3/internal/shared/nntp"
+	"github.com/us3tech/us3/internal/shared/source"
+	"github.com/us3tech/us3/internal/shared/token"
+)
+
+// Reader establishes a read connection at the server it is handed.
+// Separate from the Poster, because some providers split the roles: the
+// reading host answers POST with 440.
+type Reader func(config.ServerConfig) (*nntp.Conn, error)
+
+// Aftercare checks at intervals whether completed uploads are still
+// complete in Usenet.
+//
+// Without this, a loss only surfaces once someone fetches the file — and by
+// then the retention may already have run out and nothing can be saved.
+//
+// Switch and read connection are looked at every round, so turning it on
+// takes effect without a restart (docs/pumpwerk-ui-design.md §3).
+func (d *Service) Aftercare(ctx context.Context) {
+	if d.Config().Aftercare.IntervalHours <= 0 {
+		d.log.Info("aftercare is turned off for now")
+	}
+	tick := time.NewTicker(15 * time.Minute)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		d.aftercareRound(ctx)
+	}
+}
+
+// aftercareRound checks every due job, oldest check first, and announces
+// the uploads that turned red in it together, a long round every 15 minutes
+// (docs/pumpwerk-aftercare-design.md §4, §5, §9). It stops once an upload runs — the connection count is computed for
+// one operation — and the next tick picks up the rest.
+func (d *Service) aftercareRound(ctx context.Context) {
+	red := d.newBatch()
+	defer red.flush()
+	// Ahead of every return below: a notice a quit cut short needs no
+	// connection, and the tray's hook is set by the first tick, unlike at
+	// Resume.
+	red.add(d.leftoverRed())
+	cfg := d.Config()
+	if d.readConn(cfg) == nil {
+		return
+	}
+	// With the aftercare off a round only takes a button's deferred repost:
+	// the page said it would follow the pause (docs/pumpwerk-aftercare-design.md §3, §9).
+	off := cfg.Aftercare.IntervalHours <= 0
+	interval := time.Duration(cfg.Aftercare.IntervalHours) * time.Hour
+	if d.Status().Current != nil {
+		return
+	}
+	all, err := d.store.All()
+	if err != nil {
+		d.log.Error("aftercare: jobs not readable", "error", err)
+		return
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].LastCheck.Before(all[j].LastCheck) })
+	for _, a := range all {
+		if ctx.Err() != nil || d.Status().Current != nil {
+			return
+		}
+		if a.Status != state.Done || a.Token == "" {
+			continue
+		}
+		if off && (!a.RepostDue || a.RepostBy == "") {
+			continue
+		}
+		if !d.dueForAftercare(a, time.Now(), interval, cfg) {
+			continue
+		}
+		if d.beforeCheckLock != nil {
+			d.beforeCheckLock()
+		}
+		red.add(d.checkUnder(ctx, a.ID, checkOpts{}))
+	}
+}
+
+// checkLocked runs CheckJob under checkMu on the job as it is on disk now:
+// a confirmation may have saved it since the round listed the jobs
+// (docs/pumpwerk-second-provider-design.md §10). A turn to red is announced
+// after the lock is let go.
+func (d *Service) checkLocked(ctx context.Context, id string) {
+	d.announce(d.checkUnder(ctx, id, checkOpts{}))
+}
+
+func (d *Service) checkUnder(ctx context.Context, id string, o checkOpts) []redNotice {
+	d.checkMu.Lock()
+	defer d.checkMu.Unlock()
+	a, err := d.store.Read(id)
+	if err != nil {
+		d.log.Error("aftercare: job not readable", "id", id, "error", err)
+		return nil
+	}
+	if a.Status != state.Done || a.Token == "" {
+		return nil
+	}
+	if err := d.checkJob(ctx, a, o); err != nil {
+		d.log.Error("aftercare failed", "id", a.ID, "error", err)
+	}
+	return d.takeRed()
+}
+
+// checkOpts are a button's rules for a check (docs/pumpwerk-aftercare-design.md
+// §3); the zero value is the aftercare's.
+type checkOpts struct {
+	// manual reposts with AutoRepost off and without the 24 hours' wait; the
+	// cap stays.
+	manual bool
+	// rescue repairs from PAR2 with AutoRescue off, and only from PAR2.
+	rescue bool
+	// confirm checks a second provider whose confirmation still waits, as an
+	// attempt with its grace.
+	confirm bool
+}
+
+// by is who a deferred repost under o belongs to (state.Job.RepostBy).
+func (o checkOpts) by() string {
+	switch {
+	case o.rescue:
+		return state.RepostByRescue
+	case o.manual:
+		return state.RepostByHand
+	}
+	return ""
+}
+
+// dueForAftercare: a deferred repost comes up in the next round once the
+// pause is over; a repost is checked again once its 24 hours are over
+// (docs/pumpwerk-aftercare-design.md §1, waiting for the 24 hours);
+// everything else waits for its interval.
+func (d *Service) dueForAftercare(a *state.Job, now time.Time, interval time.Duration, cfg config.Config) bool {
+	if a.RepostDue {
+		p, _ := d.Paused()
+		return !p
+	}
+	if after := a.LastRepost.Add(24 * time.Hour); !a.LastRepost.IsZero() &&
+		(a.SegmentsMissing > 0 || a.PAR2Missing > 0) && a.Repairable == "source" &&
+		cfg.Aftercare.AutoRepost &&
+		(cfg.Aftercare.MaxReposts <= 0 || a.Reposts < cfg.Aftercare.MaxReposts) &&
+		!after.After(now) && a.LastCheck.Before(after) {
+		return true
+	}
+	return now.Sub(a.LastCheck) >= interval
+}
+
+// CheckJob takes stock and, if allowed, reposts what's missing; with the
+// second check on, it then checks the second provider as well
+// (docs/pumpwerk-second-provider-design.md §3). Callers hold d.checkMu, as
+// checkLocked does, and pass the job as read under it: a confirmation saving
+// meanwhile would otherwise be overwritten (§10).
+//
+// A turn to red is kept in d.pendingRed, not announced: the caller takes it
+// with takeRed before letting go of checkMu and announces it afterwards, as
+// checkUnder and checkLocked do. A caller that skips this leaves the notice
+// to be announced with some later, unrelated event.
+func (d *Service) CheckJob(ctx context.Context, a *state.Job) error {
+	return d.checkJob(ctx, a, checkOpts{})
+}
+
+// checkJob is CheckJob by o's rules. A button's repost deferred earlier keeps
+// its rules for a check that brings none of its own.
+func (d *Service) checkJob(ctx context.Context, a *state.Job, o checkOpts) error {
+	if !o.manual && a.RepostDue {
+		switch a.RepostBy {
+		case state.RepostByRescue:
+			o.manual, o.rescue = true, true
+		case state.RepostByHand:
+			o.manual = true
+		}
+	}
+	if a.Token == "" {
+		return errors.New(i18n.Tf("job %s has no token", a.ID))
+	}
+	tok, err := token.ParseToken(a.Token)
+	if err != nil {
+		return fmt.Errorf("%s: %w", i18n.T("token"), err)
+	}
+	cfg := d.Config()
+	before, _ := ColourOf(a, cfg, d.clock())
+	checked, reposts := a.LastCheck, a.Reposts
+	err = d.checkFirst(ctx, a, tok, cfg, o)
+	if err == nil {
+		err = d.checkSecond(ctx, a, tok, cfg, o, a.Reposts > reposts)
+	}
+	// Only a finding can turn a job red; a check that did not go through
+	// is none (docs/pumpwerk-aftercare-design.md §4).
+	if !a.LastCheck.Equal(checked) {
+		d.settleLocked(before, a)
+	}
+	return err
+}
+
+// checkFirst checks the first provider and decides the repost: only the
+// first provider's finding counts for that (§3).
+func (d *Service) checkFirst(ctx context.Context, a *state.Job, tok token.Token, cfg config.Config, o checkOpts) error {
+	rep, err := health.Check(ctx, health.Options{
+		Token: tok, Workers: cfg.Server.Connections,
+		Dial: d.readConn(cfg),
+	})
+	// `err` MUST be checked before any access to `rep`: on abort or error,
+	// Check returns a zero report, and `Report{}.Complete()` then reports
+	// `true` — "everything's there". An aborted check would otherwise
+	// swallow a real loss. The cleaner fix would be a `Checked bool` field
+	// or `Complete() (bool, error)`; that belongs in this plan, not in a
+	// review fix, and is deliberately not done here yet.
+	if err != nil {
+		return err
+	}
+
+	a.LastCheck = time.Now().UTC()
+	a.SegmentsMissing = len(rep.SegmentsLost)
+	a.PAR2Missing = len(rep.PAR2Lost)
+	a.Repairable = d.repairState(a, rep)
+	a.LostSegments, a.LostPAR2 = state.RangesOf(rep.SegmentsLost), state.RangesOf(rep.PAR2Lost)
+	a.CushionLost, a.CushionLeft = rep.LostBlocks, rep.RecoveryBlocks-rep.LostRecoveryBlocks
+	a.FindingsKnown = true
+	if rep.Complete() {
+		// Nothing left that a failed repost would have had to post.
+		a.RepostDue, a.RepostBy, a.RepostError = false, "", ""
+	}
+	if err := d.save(a); err != nil {
+		return err
+	}
+
+	if rep.Complete() {
+		d.log.Info("aftercare: complete", "id", a.ID)
+		return nil
+	}
+	d.log.Warn("aftercare: something is missing", "id", a.ID,
+		"segments", a.SegmentsMissing, "par2", a.PAR2Missing,
+		"repairable", a.Repairable)
+
+	if !cfg.Aftercare.AutoRepost && !o.manual {
+		return d.clearRepostDue(a)
+	}
+	if err := d.mayRepostAs(a, cfg, o); err != nil {
+		if o.manual {
+			d.log.Warn("no repost by hand", "id", a.ID, "reason", err)
+		} else {
+			d.log.Warn("no automatic repost", "id", a.ID, "reason", err)
+		}
+		return d.clearRepostDue(a)
+	}
+	// The round looked before the check, which can take long: a Continue or
+	// an Enqueue meanwhile may have started a job (docs/daemon-analysis.md §8).
+	if why := d.claimRepost(a, rep); why != "" {
+		a.RepostDue, a.RepostBy = true, o.by()
+		d.log.Info("repost deferred while "+why, "id", a.ID, "by", a.RepostBy)
+		return d.save(a)
+	}
+	defer d.releaseRepost()
+	if err := d.clearRepostDue(a); err != nil {
+		return err
+	}
+	err = d.repost(ctx, a, tok, rep, cfg)
+	// A shutdown mid-repost is no failure of the repost.
+	if err != nil && ctx.Err() == nil {
+		a.RepostError = redactServer(err.Error(), cfg.Server)
+		if serr := d.save(a); serr != nil {
+			d.log.Error("aftercare: repost error not writable", "id", a.ID, "error", serr)
+		}
+	}
+	return err
+}
+
+// checkSecond records the second provider's finding beside the first's. A
+// waiting job is the confirmation's, and a repost has just put the job back to
+// waiting; a check that does not go through changes nothing (§3).
+func (d *Service) checkSecond(ctx context.Context, a *state.Job, tok token.Token,
+	cfg config.Config, o checkOpts, reposted bool) error {
+
+	dial := d.secondConn(cfg)
+	if !cfg.Second.On() || dial == nil || reposted {
+		return nil
+	}
+	if a.SecondState == state.SecondWaiting {
+		if !o.confirm {
+			return nil
+		}
+		if recorded, _ := d.secondAttempt(ctx, a, tok, cfg, dial, d.clock()); !recorded {
+			return nil
+		}
+		if err := d.save(a); err != nil {
+			return err
+		}
+		d.logSecond(a)
+		return nil
+	}
+	host := cfg.Second.Host
+	began := time.Now()
+	rep, err := health.Check(ctx, health.Options{
+		Token: tok, Workers: cfg.Second.Connections, Dial: dial,
+	})
+	if ctx.Err() != nil {
+		return nil // shut down mid-check: no finding
+	}
+	if err != nil {
+		d.log.Warn("second_unreachable", "id", a.ID, "host", host,
+			"error", redact(err.Error(), cfg.Second))
+		return nil
+	}
+	missing := len(rep.SegmentsLost) + len(rep.PAR2Lost)
+	d.log.Info("second_check", "id", a.ID, "host", host, "missing", missing,
+		"duration", time.Since(began))
+	was := a.SecondState
+	secondAftercare(a, d.clock(), host, missing)
+	secondLost(a, rep)
+	if err := d.save(a); err != nil {
+		return err
+	}
+	if a.SecondState != was {
+		switch a.SecondState {
+		case state.SecondOK:
+			d.log.Info("second_confirmed", "id", a.ID, "host", host)
+		case state.SecondProblem:
+			d.log.Warn("second_problem", "id", a.ID, "host", host, "missing", a.SecondMissing)
+		}
+	}
+	return nil
+}
+
+// claimRepost marks the repost as running under the lock next takes, so a
+// repost and an upload never post side by side; it says why not otherwise.
+func (d *Service) claimRepost(a *state.Job, rep health.Report) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	switch {
+	case d.paused:
+		return "paused"
+	case d.current != nil:
+		return "an upload runs"
+	case d.reposting != nil:
+		return "another repost runs"
+	}
+	total := len(rep.SegmentsLost) // a rescue posts no PAR2
+	if a.Repairable == "source" {
+		total += len(rep.PAR2Lost)
+	}
+	d.reposting = &Repost{ID: a.ID, Name: filepath.Base(a.Source), Total: total}
+	d.notifyLocked()
+	return ""
+}
+
+// releaseRepost lets the queue go on: next refused while the repost ran.
+func (d *Service) releaseRepost() {
+	d.mu.Lock()
+	d.reposting = nil
+	d.notifyLocked()
+	d.mu.Unlock()
+	d.wakeUp()
+}
+
+func (d *Service) clearRepostDue(a *state.Job) error {
+	if !a.RepostDue {
+		return nil
+	}
+	a.RepostDue, a.RepostBy = false, ""
+	return d.save(a)
+}
+
+func (d *Service) repostPosted() {
+	d.mu.Lock()
+	if d.reposting != nil {
+		d.reposting.Posted++
+	}
+	d.mu.Unlock()
+}
+
+// repairState says what the upload still hangs on in an emergency.
+//
+// The source only counts if it's unchanged: from source and token, the ZIP
+// stream is byte-identically reproducible (Spec §6), from a changed file it
+// isn't — and posting a segment with different content under a new
+// generation is expressly forbidden.
+//
+// Whether PAR2 still carries is health.Report's question, not one to answer a
+// second time here: a lost segment is not one lost block, and a PAR2 article
+// is not one recovery block. Counting articles against articles would give an
+// answer in the wrong unit — and it's the answer someone relies on when their
+// source is gone.
+func (d *Service) repairState(a *state.Job, rep health.Report) string {
+	if st, err := os.Stat(a.Source); err == nil && st.Size() == a.Size {
+		return "source"
+	}
+	if a.NPar2 == 0 {
+		return "none" // no recovery data was ever posted
+	}
+	if rep.Repairable() {
+		return "par2"
+	}
+	return "none"
+}
+
+// mayRepost checks the guardrails. Posted articles are not retrievable, so
+// one too many "no"s here beats one too few.
+func (d *Service) mayRepost(a *state.Job, cfg config.Config) error {
+	return d.mayRepostAs(a, cfg, checkOpts{})
+}
+
+// mayRepostAs is mayRepost by o's rules: a button is a person's decision and
+// skips the switches and the 24 hours, never the cap; each button repairs
+// only its own way (docs/pumpwerk-aftercare-design.md §3).
+func (d *Service) mayRepostAs(a *state.Job, cfg config.Config, o checkOpts) error {
+	if a.SegmentsMissing == 0 && a.PAR2Missing == 0 {
+		return errors.New(i18n.T("nothing is missing"))
+	}
+	if a.Repairable != "source" {
+		// Without the source the PAR2 set has to carry it, and that is only
+		// allowed when the operator asked for it: a rescue fetches
+		// practically the whole upload back out of Usenet.
+		if a.Repairable != "par2" {
+			return errors.New(i18n.Tf("the source %s is gone or has changed", a.Source))
+		}
+		if o.manual && !o.rescue {
+			return ErrNoSource
+		}
+		if !o.rescue && !cfg.Aftercare.AutoRescue {
+			return errors.New(i18n.T("the source is gone and Aftercare.AutoRescue is off"))
+		}
+	} else if o.rescue {
+		return ErrSourceThere
+	}
+	max := cfg.Aftercare.MaxReposts
+	if max > 0 && a.Reposts >= max {
+		return &CapError{Reposts: a.Reposts, Max: max}
+	}
+	// Not again until tomorrow after a fresh repost: something just posted
+	// may not have reached every peer yet and would otherwise look like a
+	// new loss.
+	if !o.manual && time.Since(a.LastRepost) < 24*time.Hour && !a.LastRepost.IsZero() {
+		return errors.New(i18n.T("the last repost was less than 24 hours ago"))
+	}
+	return nil
+}
+
+func (d *Service) repost(ctx context.Context, a *state.Job, tok token.Token,
+	rep health.Report, cfg config.Config) error {
+
+	// Every missing article goes out one generation higher (Spec §6).
+	segs := map[int]uint8{}
+	for _, i := range rep.SegmentsLost {
+		segs[int(i)] = 1
+	}
+	var pars map[int]uint8
+	if len(rep.PAR2Lost) > 0 {
+		pars = map[int]uint8{}
+		for _, j := range rep.PAR2Lost {
+			pars[int(j)] = 1
+		}
+	}
+
+	if a.Repairable != "source" {
+		return d.rescueAndRepost(ctx, a, tok, segs, cfg)
+	}
+
+	f, err := os.Open(a.Source)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	d.log.Info("automatic repost", "id", a.ID,
+		"segments", len(segs), "par2", len(pars))
+
+	res, err := upload.Run(ctx, f, upload.Options{
+		OnPosted: func(source.Kind, int, uint8) { d.repostPosted() },
+		Token:    tok, Group: a.Group, From: senderOf(a, cfg),
+		Workers: cfg.Server.Connections, Retries: cfg.Upload.Retries,
+		Poster:       d.dial(ctx, cfg),
+		OnlySegments: segs, OnlyPAR2: pars,
+		PAR2Budget: upload.MemoryBudget(int64(cfg.Upload.MaxRecoveryMB) * 1024 * 1024),
+		Reopen:     func() (io.ReadCloser, error) { return os.Open(a.Source) },
+	})
+	if err != nil {
+		return err
+	}
+
+	a.Reposts++
+	a.LastRepost = time.Now().UTC()
+	a.SegmentsMissing, a.PAR2Missing = 0, 0
+	a.LostSegments, a.LostPAR2, a.RepostError = nil, nil, ""
+	a.CushionLost, a.CushionLeft, a.FindingsKnown = 0, rep.RecoveryBlocks, true
+	// Reposted articles are new to the network: the confirmation starts over
+	// (docs/pumpwerk-second-provider-design.md §2).
+	if cfg.Second.On() {
+		secondWait(a, cfg.Second.Host, a.LastRepost)
+	}
+	d.log.Info("repost done", "id", a.ID,
+		"segments", res.Segments, "par2", res.PAR2Parts)
+	return d.save(a)
+}
+
+// SetReader records how a read connection is created. Separate from the
+// Poster, because some providers split the roles: the reading host answers
+// POST with 440.
+func (d *Service) SetReader(r Reader) {
+	d.mu.Lock()
+	d.reader = r
+	d.mu.Unlock()
+}
+
+// readConn dials the read host of cfg; nil without a Reader.
+func (d *Service) readConn(cfg config.Config) func() (*nntp.Conn, error) {
+	d.mu.Lock()
+	r := d.reader
+	d.mu.Unlock()
+	if r == nil {
+		return nil
+	}
+	return func() (*nntp.Conn, error) { return r(cfg.Server) }
+}
+
+// rescueAndRepost is the path without a source: the lost segments are
+// recomputed from the PAR2 set and posted one generation higher.
+//
+// What it does not do is replace lost PAR2 parts. Those are not data
+// blocks — they would have to be recomputed from the complete stream, which
+// means holding or replaying all of it. The upload comes back whole either
+// way; only its cushion against the next loss stays thinner, and the
+// aftercare keeps reporting that.
+func (d *Service) rescueAndRepost(ctx context.Context, a *state.Job, tok token.Token,
+	segs map[int]uint8, cfg config.Config) error {
+
+	if len(segs) == 0 {
+		return nil
+	}
+	dial := d.readConn(cfg)
+	if dial == nil {
+		return errors.New(i18n.T("no read connection for the rescue"))
+	}
+	conn, err := dial()
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	missing := make([]int, 0, len(segs))
+	for i := range segs {
+		missing = append(missing, i)
+	}
+	sort.Ints(missing)
+
+	d.log.Info("rescue from PAR2", "id", a.ID, "segments", len(missing),
+		"note", "fetches the whole upload back")
+
+	data, err := rescue.Segments(ctx, source.New(tok, conn), tok, missing)
+	if err != nil {
+		return err
+	}
+
+	res, err := upload.PostSegments(ctx, upload.Options{
+		OnPosted: func(source.Kind, int, uint8) { d.repostPosted() },
+		Token:    tok, Group: a.Group, From: senderOf(a, cfg),
+		Workers: cfg.Server.Connections, Retries: cfg.Upload.Retries,
+		Poster: d.dial(ctx, cfg),
+	}, data, segs)
+	if err != nil {
+		return err
+	}
+
+	a.Reposts++
+	a.LastRepost = time.Now().UTC()
+	a.SegmentsMissing = 0
+	// The lost PAR2 parts stay lost: a rescue rebuilds segments only.
+	a.LostSegments, a.CushionLost, a.RepostError = nil, 0, ""
+	if cfg.Second.On() {
+		secondWait(a, cfg.Second.Host, a.LastRepost)
+	}
+	d.log.Info("rescue done", "id", a.ID, "segments", res.Segments,
+		"par2_still_missing", a.PAR2Missing)
+	return d.save(a)
+}

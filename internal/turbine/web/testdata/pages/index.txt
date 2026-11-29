@@ -1,0 +1,35 @@
+library.html 200 text/html; charset=utf-8
+library-de.html 200 text/html; charset=utf-8
+library-done.html 200 text/html; charset=utf-8
+library-error.html 422 text/html; charset=utf-8
+rename.html 200 text/html; charset=utf-8
+remove.html 200 text/html; charset=utf-8
+entry-gone.html 404 text/html; charset=utf-8
+status.html 200 text/html; charset=utf-8
+status-de.html 200 text/html; charset=utf-8
+settings.html 200 text/html; charset=utf-8
+settings-de.html 200 text/html; charset=utf-8
+settings-saved.html 200 text/html; charset=utf-8
+settings-error.html 422 text/html; charset=utf-8
+not-found.txt 404 text/plain; charset=utf-8
+misdirected.txt 421 text/plain; charset=utf-8
+static.html 200 text/html; charset=utf-8
+static-fonts.html 200 text/html; charset=utf-8
+/static/turbine.css 200
+/static/turbine.js 200
+/static/icon.svg 200
+/static/fonts/Geist-Variable.woff2 200
+/static/fonts/OFL.txt 200
+/static/icons-LICENSE.txt 200
+/static/ui.css 200
+/static/ui.js 200
+library-desktop.html 200 text/html; charset=utf-8
+settings-desktop.html 200 text/html; charset=utf-8
+settings-desktop-de.html 200 text/html; charset=utf-8
+quit.html 200 text/html; charset=utf-8
+settings-desktop-partial.html 200 text/html; charset=utf-8
+login-redirect.html 303 text/html; charset=utf-8
+login.html 200 text/html; charset=utf-8
+login-failed.html 401 text/html; charset=utf-8
+library-protected.html 200 text/html; charset=utf-8
+settings-protected.html 200 text/html; charset=utf-8

@@ -1,0 +1,31 @@
+{{define "source"}}{{template "ui-top" .}}
+<h1>{{.T "Source"}}</h1>
+{{with .Data}}<section class="card" id="dir">
+  <h2>{{$.T "Source directory"}}</h2>
+  {{if .Error}}<div class="alert alert-error" role="alert" data-error="{{.Kind}}">{{.Error}}</div>{{end}}
+  {{if .Dir}}<div class="dir-head"><code>{{.Dir}}</code> <a href="/settings#source">{{$.T "Change"}}</a>
+    {{if not .Locked}}<form class="seg" method="post" action="/source/mode" aria-label="{{$.T "Mode"}}">
+      <button type="submit" name="mode" value="manual" aria-pressed="{{if .Manual}}true{{else}}false{{end}}">{{$.T "Manual"}}</button>
+      <button type="submit" name="mode" value="auto" aria-pressed="{{if .Manual}}false{{else}}true{{end}}">{{$.T "Automatic"}}</button>
+    </form>{{end}}</div>
+  <p class="muted">{{if .Manual}}{{$.T "Manual: you choose what goes into the queue, and in which order."}}{{else}}{{$.Tf "Automatic: a file that lands here goes into the queue on its own once its size has not changed for %d seconds." .Settle}}{{end}}</p>
+  {{if and .Manual (not .Locked)}}{{if eq .New 1}}<p class="hint">{{$.T "Switching to automatic enqueues the new file at once."}}</p>{{else if gt .New 1}}<p class="hint">{{$.Tf "Switching to automatic enqueues the %d new files at once." .New}}</p>{{end}}{{end}}
+  {{else}}<p class="muted">{{$.T "No source directory is set."}} <a href="/settings#source">{{$.T "Set one in the settings."}}</a></p>{{end}}
+</section>
+{{if .Dir}}{{template "files" $}}{{end}}{{end}}
+{{template "ui-bottom" .}}{{end}}
+
+{{define "files"}}{{with .Data}}<form class="card" id="files" method="post" action="/source/add" data-part>
+  <h2>{{$.T "Files"}}</h2>
+  {{if .Files}}<ul class="files">{{range .Files}}<li class="file" data-name="{{.Name}}">
+    {{if $.Data.Manual}}{{if .Addable}}<input type="checkbox" name="file" value="{{.Name}}" aria-label="{{$.Tf "Choose %s" .Name}}">{{else}}<input type="checkbox" disabled aria-hidden="true">{{end}}{{end}}
+    <span class="name">{{.Name}}</span><span class="muted num">{{.Size}}</span>
+    <span class="badge" data-state="{{.Kind}}">{{.State}}</span>
+    {{if .Addable}}<button class="btn btn-ghost" type="submit" name="one" value="{{.Name}}" aria-label="{{$.Tf "Add %s to the queue" .Name}}" title="{{$.T "Add to the queue"}}">{{template "ui-icon-plus"}}</button>{{end}}
+    {{if .RetryID}}<button class="btn btn-ghost" type="submit" formaction="/jobs/{{.RetryID}}/retry" name="from" value="source" aria-label="{{$.T "Retry"}}" title="{{$.T "Retry"}}">{{template "ui-icon-rotate-ccw"}}</button>{{end}}
+    {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+  </li>{{end}}</ul>
+  {{if .Addable}}<div class="row"><button class="btn" type="submit">{{template "ui-icon-plus"}}{{$.T "Add the chosen files"}}</button></div>{{end}}
+  {{else}}<p class="muted">{{$.T "No files here."}}</p>{{end}}
+  <p class="hint">{{if .DoneDir}}{{$.Tf "Uploaded files move to %s. Nothing is ever deleted: the unchanged file is how aftercare repairs an upload." .DoneDir}}{{else}}{{$.T "No done directory is set, so uploaded files stay here. Nothing is ever deleted."}}{{end}}</p>
+</form>{{end}}{{end}}

@@ -1,0 +1,108 @@
+# pmpwrk.conf — the service's settings.
+#
+# One assignment per line. `#` comments. ${NAME} substitutes a key set
+# further up or an environment variable.
+#
+# This file holds the server password in plain text. It belongs on 0600 and
+# not in the repository:
+#     cp pmpwrk.conf.example pmpwrk.conf && chmod 600 pmpwrk.conf
+
+MainDir  = /volume1/us3
+InDir    = ${MainDir}/in
+DoneDir  = ${MainDir}/done
+StateDir = ${MainDir}/state
+
+# The file size must stay unchanged this long before the upload starts.
+# Over SMB, a large movie sits incomplete for minutes.
+Watch.SettleSeconds = 30
+
+# auto: a file that lands in InDir goes into the queue on its own.
+# manual: the source page lists it and you choose what goes, and in which
+# order. Posted articles cannot be taken back.
+Watch.Mode = auto
+
+# Some providers separate the roles: one host accepts articles, another reads.
+# The reading host answers POST with 440.
+Server.PostHost    = post.example.net
+Server.ReadHost    = news.example.net
+Server.Port        = 563
+Server.Connections = 8
+
+# Either both separately …
+# Server.User = user
+# Server.Pass = password
+#
+# … or in one piece from the environment. Then a manual start can take
+# US3_ACCESS from the environment (say, through a secret manager) and the
+# secret never touches disk. A system service that starts without a
+# session, though, needs the plain text above.
+Server.Access = ${US3_ACCESS}
+
+# An account at a provider on another backbone confirms every upload: some
+# time after posting, pmpwrk asks it whether the articles arrived. It only
+# reads, and stays off until you turn it on and name a host.
+Second.Check       = no
+Second.Host        =
+Second.Port        = 563
+Second.Connections = 4
+# How long after the upload the confirmation is due.
+Second.GraceHours  = 24
+# Second.User = user
+# Second.Pass = password
+# or in one piece from the environment, for example
+# Second.Access = ${SECOND_ACCESS}
+Second.Access =
+
+Upload.Group     = alt.binaries.test
+# Never a real address — a posted sender stays public forever
+# (RFC 2606 reserves .invalid for exactly this).
+Upload.From      = us3 <us3@example.invalid>
+Upload.BlockSize = 375
+Upload.Recovery  = 10
+Upload.Retries   = 4
+# How much memory the PAR2 recovery blocks may use. They need recovery% of
+# the file size — 10 % of 40 GB is 4 GB. A set that doesn't fit is computed
+# in several passes over the source instead of being turned down, so a small
+# value costs time, not the job. 0 means the free memory decides.
+Upload.MaxRecoveryMB = 0
+
+# The API controls uploads and hands out tokens — the password can be derived
+# from a token. The service won't start without Api.Token.
+Api.Bind  = 0.0.0.0:8666
+Api.Token = put-a-long-random-secret-here
+
+# The web interface's password as an argon2id hash — the settings page
+# writes it. Empty means none: then anyone on the network can use the
+# pages, while the API still needs Api.Token.
+Web.Password =
+# The pages' language, en or de; empty lets the browser decide.
+Web.Language =
+# The menu bar icon when pmpwrk runs on a desktop; yes or no.
+Desktop.Tray = yes
+
+# Started with metadata in the environment; empty means none.
+Script.Pre     =
+Script.Post    =
+# Runs once per upload that turns red (needs a person), with the post-script's
+# environment plus US3_EVENT=red and US3_REASON; see docs/scripts.md.
+Script.Notice  =
+Script.Timeout = 300
+
+# Aftercare: check whether old uploads are still complete in Usenet. A loss
+# otherwise only surfaces once the retention has already run out.
+# 168 hours = weekly, 0 turns the checks off; 0 to 8760, a negative value
+# does not load.
+Aftercare.IntervalHours = 168
+
+# Automatically repost what's missing from the source. That only works while
+# the unchanged source file is reachable — if the post-script deletes it,
+# only a report remains. Posted articles are not retrievable, hence the cap.
+Aftercare.AutoRepost = no
+
+# Rebuild lost segments from the PAR2 set when the source is gone, and post
+# them again. Off on purpose: a rescue has to fetch practically the whole
+# upload back out of Usenet — tens of gigabytes to recover a few megabytes —
+# because the arithmetic needs every block that is still there. Turn it on
+# where retention matters more than traffic.
+Aftercare.AutoRescue = no
+Aftercare.MaxReposts = 5

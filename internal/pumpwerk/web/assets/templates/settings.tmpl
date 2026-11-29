@@ -1,0 +1,92 @@
+{{define "field"}}{{with .Data}}<div class="field">{{if .Locked}}<span class="label">{{.Label}}</span>
+  <p class="locked"><code>{{.Raw}}</code>{{if .Resolved}} → <code>{{.Resolved}}</code>{{end}}</p>
+  <p class="hint">{{if .Unset}}{{$.P.T "Not set in the environment."}}{{else if .Env}}{{$.P.T "From the environment."}}{{else}}{{$.P.T "Derived in pmpwrk.conf."}}{{end}} {{$.P.T "Only the file changes it."}}</p>
+{{else if .Held}}<span class="label">{{.Label}}</span>
+  <p class="locked">{{with .Value}}<code>{{.}}</code>{{else}}{{$.P.T "(not set)"}}{{end}}</p>
+  <p class="hint">{{$.P.T "It is tied to the login written in pmpwrk.conf."}} {{$.P.T "Only the file changes it."}}</p>
+{{else}}<label for="{{.Name}}">{{.Label}}</label><input class="input{{if .Num}} num{{end}}" id="{{.Name}}" name="{{.Name}}" value="{{.Value}}"{{if .Num}} inputmode="numeric"{{end}}>
+{{end}}{{if .Hint}}<p class="hint">{{.Hint}}</p>{{end}}</div>{{end}}{{end}}
+
+{{define "login"}}{{with .Data}}{{if .Login}}{{template "field" (card $.P .Login)}}{{else}}<div class="row">
+    {{if .UserLock}}<div class="grow">{{template "field" (card $.P .UserLock)}}</div>{{else}}<div class="grow"><label for="{{.UserName}}">{{$.P.T "User name"}}</label><input class="input" id="{{.UserName}}" name="{{.UserName}}" value="{{.User}}" autocomplete="username"></div>{{end}}
+    {{if .PassLock}}<div class="grow">{{template "field" (card $.P .PassLock)}}</div>{{else}}<div class="grow"><label for="{{.PassName}}">{{$.P.T "Password"}}</label><input class="input" id="{{.PassName}}" name="{{.PassName}}" type="password" autocomplete="new-password"{{if .HasPass}} placeholder="{{$.P.T "unchanged"}}"{{end}}></div>{{end}}
+  </div>{{end}}{{end}}{{end}}
+
+{{define "card-error"}}{{with .Data}}<div class="alert alert-error" role="alert" data-error="{{.Kind}}">{{.Text}}</div>{{end}}{{end}}
+
+{{define "settings"}}{{template "ui-top" .}}
+<h1>{{.T "Settings"}}</h1>
+{{with .Data}}
+<form class="card" id="server" method="post" action="/settings/server">
+  <h2>{{$.T "Upload server"}}</h2>
+  {{with index .Errors "server"}}{{template "card-error" (card $ .)}}{{end}}
+  {{range .Server}}{{template "field" (card $ .)}}{{end}}
+  {{template "login" (card $ .Login)}}
+  {{if .Answer}}<div class="alert{{if ne .Answer "ok"}} alert-warning{{end}}" data-answer="{{.Answer}}">{{.Result}}</div>{{end}}
+  <p class="hint">{{$.T "Applies from the next job; a running upload is not interrupted."}}</p>
+  <p class="hint">{{$.T "Block size, PAR2 share, recovery memory, sender, retries, the scripts, the interface's address and the state directory are set in pmpwrk.conf."}}</p>
+  <div class="row">
+    <button class="btn btn-outline" name="action" value="test" type="submit">{{$.T "Test connection"}}</button>
+    <button class="btn" name="action" value="save" type="submit">{{$.T "Save"}}</button>
+  </div>
+</form>
+
+<form class="card" id="second" method="post" action="/settings/second">
+  <h2>{{$.T "Second provider"}}</h2>
+  {{with index .Errors "second"}}{{template "card-error" (card $ .)}}{{end}}
+  <p class="hint">{{$.T "Confirms each upload at a provider on another backbone. It only reads."}}</p>
+  {{with .SecondOnLock}}{{template "field" (card $ .)}}{{else}}<div class="field"><label class="check"><input type="checkbox" name="secondcheck"{{if .SecondOn}} checked{{end}}> {{$.T "Check every upload at a second provider"}}</label></div>{{end}}
+  {{range .Second}}{{template "field" (card $ .)}}{{end}}
+  {{template "login" (card $ .SecondLogin)}}
+  {{if .SecondAnswer}}<div class="alert{{if ne .SecondAnswer "ok"}} alert-warning{{end}}" data-answer="{{.SecondAnswer}}">{{.SecondResult}}</div>{{end}}
+  <div class="row">
+    <button class="btn btn-outline" name="action" value="test" type="submit">{{$.T "Test connection"}}</button>
+    <button class="btn" name="action" value="save" type="submit">{{$.T "Save"}}</button>
+  </div>
+</form>
+
+<form class="card" id="source" method="post" action="/settings/source" data-autosave data-saved="{{$.T "Saved."}}" data-failed="{{$.T "This could not be changed. Reload the page and try again."}}">
+  <h2>{{$.T "Source"}}</h2>
+  {{with index .Errors "source"}}{{template "card-error" (card $ .)}}{{end}}
+  {{with .ModeLock}}{{template "field" (card $ .)}}{{else}}<div class="field"><label class="check"><input type="checkbox" data-apply name="auto"{{if .Auto}} checked{{end}}> {{$.T "Enqueue new files on their own"}}</label>
+    <p class="hint">{{$.T "Off, the source page lists them and you choose. Applies at once."}}</p></div>{{end}}
+  {{range .Source}}{{template "field" (card $ .)}}{{end}}
+  <div class="row"><button class="btn" type="submit">{{$.T "Save"}}</button><p class="hint" data-status aria-live="polite"></p></div>
+</form>
+
+<form class="card" id="aftercare" method="post" action="/settings/aftercare" data-autosave data-saved="{{$.T "Saved."}}" data-failed="{{$.T "This could not be changed. Reload the page and try again."}}">
+  <h2>{{$.T "Aftercare"}}</h2>
+  {{with index .Errors "aftercare"}}{{template "card-error" (card $ .)}}{{end}}
+  <p class="hint">{{$.T "Applies from its next round."}}</p>
+  {{with .RepostLock}}{{template "field" (card $ .)}}{{else}}<div class="field"><label class="check"><input type="checkbox" data-apply name="autorepost"{{if .AutoRepost}} checked{{end}}> {{$.T "Repost what is missing automatically"}}</label>
+    <p class="hint">{{$.T "Only while the unchanged source file is there."}}</p></div>{{end}}
+  {{with .RescueLock}}{{template "field" (card $ .)}}{{else}}<div class="field"><label class="check"><input type="checkbox" data-apply name="autorescue"{{if .AutoRescue}} checked{{end}}> {{$.T "Rescue from PAR2 automatically when the source is gone"}}</label>
+    <p class="hint">{{$.T "That fetches practically the whole upload back from Usenet."}}</p></div>{{end}}
+  {{range .Care}}{{template "field" (card $ .)}}{{end}}
+  <div class="row"><button class="btn" type="submit">{{$.T "Save"}}</button><p class="hint" data-status aria-live="polite"></p></div>
+</form>
+
+{{if .PassWeb}}<fieldset class="locked-card" disabled>{{end}}{{template "ui-card-protection" (card $ (.Protection $.Lang))}}{{if .PassWeb}}</fieldset>
+{{template "field" (card $ .PassWeb)}}{{end}}
+{{with index .Errors "protection"}}{{template "card-error" (card $ .)}}{{end}}
+
+<section class="card" id="token">
+  <h2>{{$.T "API token"}}</h2>
+  {{with index .Errors "token"}}{{template "card-error" (card $ .)}}{{end}}
+  <p class="muted">{{$.T "For pmpwrk upload, scripts and /metrics. A new one applies at once."}}</p>
+  {{if .Token.Locked}}{{template "field" (card $ .Token)}}{{else}}<div class="token">
+    <input class="input" id="apitoken" value="{{.Token.Value}}" readonly aria-label="{{$.T "API token"}}">
+    <button class="btn btn-ghost" type="button" data-copy="#apitoken" hidden aria-label="{{$.T "Copy"}}" title="{{$.T "Copy"}}">{{template "ui-icon-copy"}}</button>
+    <form method="post" action="/settings/token"><button class="btn btn-outline" type="submit">{{$.T "Generate new"}}</button></form>
+  </div>{{end}}
+</section>
+
+{{if .LangLock}}<fieldset class="locked-card" disabled>{{end}}{{template "ui-card-language" (card $ .Lang)}}{{if .LangLock}}</fieldset>
+{{template "field" (card $ .LangLock)}}{{end}}
+{{with index .Errors "language"}}{{template "card-error" (card $ .)}}{{end}}
+
+{{template "ui-card-computer" (card $ (.Computer $.Lang))}}{{with index .Errors "desktop"}}
+{{template "card-error" (card $ .)}}{{end}}
+{{end}}
+{{template "ui-version" .}}
+{{template "ui-bottom" .}}{{end}}

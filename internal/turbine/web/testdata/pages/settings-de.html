@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>turbine</title>
+<link rel="preload" href="/static/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/ui.css">
+<link rel="stylesheet" href="/static/turbine.css">
+<script src="/static/ui.js" defer></script>
+<script src="/static/turbine.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <span class="brand"><img src="/static/icon.svg" alt="" width="20" height="20">turbine</span>
+  <nav class="tabs">
+    <a href="/">Bibliothek</a>
+    <a href="/status">Status</a>
+    <a href="/settings" aria-current="page">Einstellungen</a>
+  </nav>
+  <a class="notice-open" href="/settings#protection">Kein Passwort — für jeden im Netz erreichbar</a>
+  
+</header>
+<main>
+
+
+
+<h1>Einstellungen</h1>
+
+<form class="card" id="news" method="post" action="/settings/news">
+  <h2>Newsserver</h2>
+  <div class="row">
+    <div class="grow"><label for="host">Server</label><input class="input" id="host" name="host" value="news.example.invalid" required></div>
+    <div><label for="port">Port</label><input class="input num" id="port" name="port" value="563" inputmode="numeric" size="6"></div>
+  </div>
+  <div class="field"><label class="check"><input type="checkbox" name="tls" checked> SSL</label></div>
+  <div class="row">
+    <div class="grow"><label for="user">Benutzername</label><input class="input" id="user" name="user" value="reader" autocomplete="username"></div>
+    <div class="grow"><label for="password">Passwort</label>
+      <input class="input" id="password" name="password" type="password" autocomplete="new-password" placeholder="unverändert"></div>
+  </div>
+  <div class="field"><label for="connections">Verbindungen</label>
+    <input class="input num" id="connections" name="connections" value="8" inputmode="numeric" size="4">
+    <p class="hint">So viele, wie dein Zugang gleichzeitig erlaubt; turbine nutzt nicht mehr.</p></div>
+  
+  <div class="row">
+    <button class="btn btn-outline" name="action" value="test" type="submit">Verbindung testen</button>
+    <button class="btn" name="action" value="save" type="submit">Speichern</button>
+  </div>
+</form>
+
+<form class="card" id="shares" method="post" action="/settings/shares" data-autosave data-saved="Gespeichert." data-failed="Das ließ sich nicht ändern. Lade die Seite neu und versuch es noch einmal.">
+  <h2>Freigaben</h2>
+  <div class="field"><label for="webport">Port dieser Oberfläche</label>
+    <input class="input num" id="webport" name="webport" value="8765" inputmode="numeric" size="6">
+    <p class="hint">Gilt nach einem Neustart.</p></div>
+  
+  <div class="field"><label class="check"><input type="checkbox" data-apply name="webdav" checked> Die Bibliothek über WebDAV freigeben</label></div>
+  <div class="row">
+    <button class="btn" type="submit">Speichern</button>
+    <p class="hint" data-status aria-live="polite"></p>
+  </div>
+</form>
+
+<section class="card" id="playback" data-playback>
+  <h2>Wiedergabe auf diesem Gerät</h2>
+  <noscript><p class="muted">Die Wahl des Players braucht JavaScript. Ohne JavaScript lädt „Abspielen“ eine Playlist, die VLC und andere Player öffnen.</p></noscript>
+  <fieldset class="choices" data-playback-choice hidden>
+    <legend class="sr-only">Wiedergabe auf diesem Gerät</legend>
+    <p class="hint">Gilt nur für diesen Browser auf diesem Gerät.</p>
+    <label class="check"><input type="radio" name="player" value="playlist" checked> Playlist (VLC &amp; andere)</label>
+    <div data-iina hidden><label class="check"><input type="radio" name="player" value="iina"> IINA</label>
+      <p class="hint">IINA muss installiert sein. Ein Browser kann das nicht prüfen; ohne IINA passiert beim Abspielen nichts.</p></div>
+    <label class="check"><input type="radio" name="player" value="browser"> Browser</label>
+  </fieldset>
+</section>
+
+<form class="card" id="language" method="post" action="/settings/language">
+  <h2>Sprache</h2>
+  <div class="row"><div class="grow"><select class="input" data-apply name="lang">
+    <option value="" selected>Wie der Browser sagt</option>
+    <option value="en">English</option>
+    <option value="de">Deutsch</option>
+  </select></div>
+  <button class="btn" type="submit" data-autosave-hide>Speichern</button></div>
+</form>
+
+<form class="card" id="protection" method="post" action="/settings/password">
+  <h2>Schutz</h2>
+  
+  <p class="muted">Ohne Passwort kann jeder im Netz die Bibliothek sehen, Links hinzufügen und diese Einstellungen ändern.</p>
+  
+  <div class="row">
+    <div class="grow"><label for="new">Neues Passwort</label><input class="input" id="new" name="new" type="password" autocomplete="new-password"></div>
+    <div class="grow"><label for="again">Neues Passwort noch einmal</label><input class="input" id="again" name="again" type="password" autocomplete="new-password"></div>
+  </div>
+  <div class="row">
+    <button class="btn" name="action" value="set" type="submit">Passwort setzen</button>
+    
+  </div>
+</form>
+
+
+
+<p class="hint" id="version">Version dev</p>
+</main>
+</body>
+</html>

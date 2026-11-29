@@ -1,0 +1,57 @@
+{{define "aftercare"}}{{template "ui-top" .}}{{with .Data}}
+<h1>{{if .All}}{{$.T "All uploads"}}{{else}}{{$.T "Aftercare"}}{{end}}</h1>
+<p class="care-top num">{{.Top}}</p>
+<section class="card" id="care">
+  {{if .Rows}}<ul class="jobs">{{range .Rows}}<li class="job" id="care-{{.ID}}">
+    <span class="grow"><a class="name" href="/aftercare/{{.ID}}">{{.Name}}</a><span class="muted line">{{.Reason}}</span></span>
+    <span class="colour" data-colour="{{.Colour}}">{{.Word}}</span>{{if .Checked}}<span class="muted num">{{.Checked}}</span>{{end}}
+  </li>{{end}}</ul>
+  {{else}}<p class="muted">{{if .All}}{{$.T "Nothing has finished yet."}}{{else}}{{$.T "Nothing needs you."}}{{end}}</p>{{end}}
+</section>
+{{if .All}}<p class="hint"><a href="/aftercare">{{$.T "Only what needs you"}}</a></p>{{else}}<p class="hint"><a href="/aftercare/all">{{$.T "Show all"}}</a></p>{{end}}
+{{end}}{{template "ui-bottom" .}}{{end}}
+
+{{define "aftercare-upload"}}{{template "ui-top" .}}{{with .Data}}
+<p class="hint"><a href="/aftercare">← {{$.T "Aftercare"}}</a></p>
+{{template "aftercare-live" $}}{{end}}{{template "ui-bottom" .}}{{end}}
+
+{{/* The part that changes while an action runs; the script fetches it again as long as data-busy is there. */}}
+{{define "aftercare-live"}}{{with .Data}}{{if .Live}}<div id="care-live" data-part{{if .Busy}} data-busy{{end}}>
+{{end}}<div class="care-head"><h1>{{.Name}}</h1><span class="colour" data-colour="{{.Colour}}">{{.Word}}</span></div>
+<p class="care-reason">{{.Reason}}</p>
+<section class="card" data-copied="{{$.T "Copied"}}" data-failed="{{$.T "Copying failed"}}">
+  <dl class="facts">
+    <div><dt>{{$.T "Uploaded"}}</dt><dd class="num">{{.Uploaded}}</dd></div>
+    <div><dt>{{$.T "Size"}}</dt><dd class="num">{{.Size}}</dd></div>
+    <div><dt>{{$.T "Source"}}</dt><dd>{{.Source}}</dd></div>
+    <div><dt>{{$.T "Last check"}}</dt><dd class="num">{{.LastCheck}}</dd></div>
+  </dl>
+  {{if .Copy}}<div class="care-token"><span class="muted">{{$.T "Token"}}</span>{{template "copymenu" (card $ .ID)}}</div>{{end}}
+</section>
+<section class="card" id="where">
+  <h2>{{$.T "Where something is missing"}}</h2>
+  {{if .Checked}}{{if .Scale}}<p class="hint">{{.Scale}}</p>{{end}}
+  {{range .Strips}}<div class="care-strip">
+    <span class="care-label"><span>{{.Label}}</span><span class="num">{{.Count}}</span></span>
+    {{if not .Unknown}}<div class="cells" role="img" aria-label="{{.Label}}: {{.Count}}">{{range .Cells}}<span{{if .}} class="miss"{{end}}></span>{{end}}</div>{{end}}
+  </div>{{end}}
+  <div class="care-strip">
+    <span class="care-label"><span>{{$.T "PAR2 cushion"}}</span>{{if .NoPAR2}}<span>{{$.T "No PAR2 was posted."}}</span>{{else if .Unknown}}<span>{{.Unknown}}</span>{{else}}<span class="num">{{.Cushion}}</span>{{end}}</span>
+    {{if not (or .NoPAR2 .Unknown)}}<div class="meter" data-colour="{{.Gauge}}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Meter}}" aria-label="{{.Cushion}}"><div style="width: {{.Meter}}%"></div></div>
+    {{if .Over}}<p class="care-over">{{$.T "No longer repairable."}}</p>{{end}}{{end}}
+  </div>
+  {{else}}<p class="muted">{{$.T "Not checked yet."}}</p>{{end}}
+</section>
+<section class="card" id="repair">
+  <h2>{{$.T "Repair"}}</h2>
+  {{if .Status}}<p role="status">{{.Status}}</p>{{end}}
+  <div class="care-buttons">
+    {{if .Repost}}<form method="post" action="/aftercare/{{.ID}}/repost"><button class="btn" type="submit">{{template "ui-icon-rotate-ccw"}}{{$.T "Repost missing"}}</button></form>{{end}}
+    {{if .Rescue}}<form method="post" action="/aftercare/{{.ID}}/rescue"><button class="btn" type="submit">{{template "ui-icon-rotate-ccw"}}{{$.T "Rescue from PAR2"}}</button></form>{{end}}
+    {{if .Check}}<form method="post" action="/aftercare/{{.ID}}/check"><button class="btn btn-outline" type="submit">{{template "ui-icon-search"}}{{$.T "Check now"}}</button></form>{{end}}
+    {{if .Ack}}<form method="post" action="/aftercare/{{.ID}}/ack"><button class="btn btn-outline" type="submit">{{template "ui-icon-check"}}{{$.T "Acknowledged"}}</button></form>{{end}}
+  </div>
+  {{if .Rescue}}<p class="hint">{{$.T "Rescue from PAR2 does not need the source, but it fetches practically the whole upload from Usenet."}}</p>{{end}}
+</section>
+{{if .Live}}</div>
+{{end}}{{end}}{{end}}

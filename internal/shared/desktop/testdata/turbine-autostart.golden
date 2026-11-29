@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=turbine
+Exec="/home/jürgen müller/turbine" serve -no-browser
+X-GNOME-Autostart-enabled=true

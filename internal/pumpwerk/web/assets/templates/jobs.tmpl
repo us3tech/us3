@@ -1,0 +1,43 @@
+{{define "jobs"}}{{template "ui-top" .}}
+<h1>{{.T "Jobs"}}</h1>
+{{if .Data.NoServer}}<div class="alert alert-warning" data-hint="server"><a href="/settings#server">{{.T "No upload server set up yet."}}</a></div>{{end}}
+{{template "parts" .}}{{if .Data.Log}}<p class="hint"><a href="/log">{{.T "Log of this run"}}</a></p>{{end}}
+{{template "ui-bottom" .}}{{end}}
+
+{{define "parts"}}{{with .Data}}<section class="card" id="running" data-part>
+  <h2>{{$.T "Running"}}</h2>
+  {{with .Running}}<div class="job-head"><span class="name">{{.Name}}</span><span class="muted num">{{.Size}}</span>
+    <form method="post" action="/jobs/{{.ID}}/cancel"><button class="btn btn-outline" type="submit">{{template "ui-icon-x"}}{{$.T "Cancel"}}</button></form></div>
+  <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Percent}}" aria-label="{{$.T "Progress"}}" data-meter="{{.ID}}"><div style="width: {{.Percent}}%"></div></div>
+  <p class="muted num" data-progress="{{.ID}}">{{.Line}}</p>
+  {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+  {{else}}<p class="muted">{{$.T "Nothing is uploading."}}</p>{{end}}
+</section>
+<section class="card" id="queue" data-part>
+  <h2>{{$.T "Queue"}}</h2>
+  {{if .Queue}}<ol class="jobs" data-queue data-moved="{{$.T "Now at position %d."}}">{{range .Queue}}<li class="job" id="job-{{.ID}}" data-id="{{.ID}}">
+    <button class="btn btn-ghost handle" type="button" data-handle hidden aria-label="{{$.Tf "Move %s" .Name}}" title="{{$.T "Drag, or use the arrow keys"}}">{{template "ui-icon-grip-vertical"}}</button>
+    <span class="muted num pos">{{.Pos}}</span><span class="name">{{.Name}}</span><span class="muted num">{{.Size}}</span>{{if .ETA}}<span class="muted num eta">{{.ETA}}</span>{{end}}
+    <span class="arrows" data-arrows>{{if not .First}}<form method="post" action="/jobs/{{.ID}}/move"><input type="hidden" name="pos" value="{{.Up}}"><button class="btn btn-ghost" type="submit" aria-label="{{$.T "Move up"}}" title="{{$.T "Move up"}}">{{template "ui-icon-arrow-up"}}</button></form>{{end}}{{if not .Last}}<form method="post" action="/jobs/{{.ID}}/move"><input type="hidden" name="pos" value="{{.Down}}"><button class="btn btn-ghost" type="submit" aria-label="{{$.T "Move down"}}" title="{{$.T "Move down"}}">{{template "ui-icon-arrow-down"}}</button></form>{{end}}</span>
+    <form method="post" action="/jobs/{{.ID}}/remove"><button class="btn btn-ghost" type="submit" aria-label="{{$.T "Remove from the queue"}}" title="{{$.T "Remove from the queue"}}">{{template "ui-icon-x"}}</button></form>
+    {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+  </li>{{end}}</ol>
+  {{else}}<p class="muted">{{$.T "The queue is empty."}}</p>{{end}}
+</section>
+<section class="card" id="finished" data-part data-copied="{{$.T "Copied"}}" data-failed="{{$.T "Copying failed"}}">
+  <h2>{{$.T "Finished"}}</h2>
+  {{if .Finished}}<ul class="jobs">{{range .Finished}}<li class="job" id="job-{{.ID}}">
+    <span class="grow">{{if .Care}}<a class="name" href="/aftercare/{{.ID}}">{{.Name}}</a>{{else}}<span class="name">{{.Name}}</span>{{end}}<span class="muted line">{{.Line}}</span>{{if .Second}}<span class="muted line"{{if .SecondBad}} data-state="failed"{{end}}>{{.Second}}</span>{{end}}</span>
+    <span class="muted num">{{.Size}}</span><span class="muted num">{{.When}}</span>
+    {{if .Retry}}<form method="post" action="/jobs/{{.ID}}/retry"><button class="btn btn-ghost" type="submit" aria-label="{{$.T "Retry"}}" title="{{$.T "Retry"}}">{{template "ui-icon-rotate-ccw"}}</button></form>{{end}}
+    {{if .Copy}}{{template "copymenu" (card $ .ID)}}{{end}}
+    {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+  </li>{{end}}</ul>
+  {{else}}<p class="muted">{{$.T "Nothing has finished yet."}}</p>{{end}}
+</section>{{end}}{{end}}
+
+
+{{/* A finished upload's link, token and NZB, fetched on the click
+(docs/pumpwerk-ui-design.md §5); .Data is the job's id. */}}
+{{define "copymenu"}}<details class="menu" data-copymenu hidden><summary class="btn btn-ghost" aria-haspopup="menu" aria-label="{{.P.T "Copy"}}" title="{{.P.T "Copy"}}"><span data-icon>{{template "ui-icon-copy"}}</span><span data-done hidden>{{template "ui-icon-check"}}</span></summary>
+      <ul class="menu-list"><li><button class="menu-item" type="button" data-copy-job="{{.Data}}" data-what="link">{{.P.T "nzblnk link"}}</button></li><li><button class="menu-item" type="button" data-copy-job="{{.Data}}" data-what="token">{{.P.T "Token"}}</button></li><li><a class="menu-item" href="/jobs/{{.Data}}/nzb" download>{{.P.T "Download NZB"}}</a></li></ul></details>{{end}}

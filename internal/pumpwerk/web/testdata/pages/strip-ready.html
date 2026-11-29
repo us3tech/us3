@@ -1,0 +1,24 @@
+<section class="strip" id="strip" data-strip data-from="/" aria-label="Upload control">
+  <div class="strip-state" id="strip-state" data-strip-part>
+    <form method="post" action="/pause" data-pause><input type="hidden" name="back" value="/">
+      <button class="pause" type="submit" aria-label="Pause the upload" title="Pause the upload"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg></button></form>
+    <div class="what" data-state="ready"><span class="title" aria-live="polite">Ready</span><span class="muted" data-s="line">The queue is empty.</span></div>
+  </div>
+  <div class="strip-lanes" aria-hidden="true">
+    <div class="lanes"><span class="lane idle" data-lane><i></i></span></div>
+    <span class="muted small" data-s="conn">0 of 1 connections active</span>
+  </div>
+  <div class="strip-curve">
+    <svg class="curve" id="curve" viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true" data-samples="0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0" data-tick="5000">
+        <defs><linearGradient id="curve-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-opacity=".18"/><stop offset="1" stop-opacity="0"/></linearGradient></defs>
+        <g id="curve-g"><path class="area" id="curve-area" d="M0.0 54.0L5.1 54.0L10.2 54.0L15.3 54.0L20.3 54.0L25.4 54.0L30.5 54.0L35.6 54.0L40.7 54.0L45.8 54.0L50.8 54.0L55.9 54.0L61.0 54.0L66.1 54.0L71.2 54.0L76.3 54.0L81.4 54.0L86.4 54.0L91.5 54.0L96.6 54.0L101.7 54.0L106.8 54.0L111.9 54.0L116.9 54.0L122.0 54.0L127.1 54.0L132.2 54.0L137.3 54.0L142.4 54.0L147.5 54.0L152.5 54.0L157.6 54.0L162.7 54.0L167.8 54.0L172.9 54.0L178.0 54.0L183.1 54.0L188.1 54.0L193.2 54.0L198.3 54.0L203.4 54.0L208.5 54.0L213.6 54.0L218.6 54.0L223.7 54.0L228.8 54.0L233.9 54.0L239.0 54.0L244.1 54.0L249.2 54.0L254.2 54.0L259.3 54.0L264.4 54.0L269.5 54.0L274.6 54.0L279.7 54.0L284.7 54.0L289.8 54.0L294.9 54.0L300.0 54.0L300 56L0 56Z"/><path class="line" id="curve-line" d="M0.0 54.0L5.1 54.0L10.2 54.0L15.3 54.0L20.3 54.0L25.4 54.0L30.5 54.0L35.6 54.0L40.7 54.0L45.8 54.0L50.8 54.0L55.9 54.0L61.0 54.0L66.1 54.0L71.2 54.0L76.3 54.0L81.4 54.0L86.4 54.0L91.5 54.0L96.6 54.0L101.7 54.0L106.8 54.0L111.9 54.0L116.9 54.0L122.0 54.0L127.1 54.0L132.2 54.0L137.3 54.0L142.4 54.0L147.5 54.0L152.5 54.0L157.6 54.0L162.7 54.0L167.8 54.0L172.9 54.0L178.0 54.0L183.1 54.0L188.1 54.0L193.2 54.0L198.3 54.0L203.4 54.0L208.5 54.0L213.6 54.0L218.6 54.0L223.7 54.0L228.8 54.0L233.9 54.0L239.0 54.0L244.1 54.0L249.2 54.0L254.2 54.0L259.3 54.0L264.4 54.0L269.5 54.0L274.6 54.0L279.7 54.0L284.7 54.0L289.8 54.0L294.9 54.0L300.0 54.0"/></g>
+      </svg>
+    <span class="rate"><span class="muted">Throughput</span><span class="num" data-s="rate">0.0 MB/s</span></span>
+  </div>
+  <dl class="strip-times" id="strip-times" data-strip-part>
+    
+    
+    
+  </dl>
+  <p class="strip-care" id="strip-care" data-strip-part hidden></p>
+</section>

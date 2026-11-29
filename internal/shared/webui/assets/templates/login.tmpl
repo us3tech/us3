@@ -1,0 +1,9 @@
+{{define "ui-login"}}{{template "ui-top" .}}
+<form class="card" method="post" action="/login" style="max-width: 24rem; margin: 3rem auto">
+  <h1>{{.T "Log in"}}</h1>
+  <input type="hidden" name="next" value="{{.Data}}">
+  <div class="field"><label for="password">{{.T "Password"}}</label>
+    <input class="input" id="password" name="password" type="password" autocomplete="current-password" autofocus required></div>
+  <button class="btn" type="submit">{{.T "Log in"}}</button>
+</form>
+{{template "ui-bottom" .}}{{end}}

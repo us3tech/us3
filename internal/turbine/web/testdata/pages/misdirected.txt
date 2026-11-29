@@ -1,0 +1,1 @@
+Open turbine by this machine's address or its name in the home network, or set a password in the settings.

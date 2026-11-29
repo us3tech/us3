@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>turbine</title>
+<link rel="preload" href="/static/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/ui.css">
+<link rel="stylesheet" href="/static/turbine.css">
+<script src="/static/ui.js" defer></script>
+<script src="/static/turbine.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <span class="brand"><img src="/static/icon.svg" alt="" width="20" height="20">turbine</span>
+  <nav class="tabs">
+    <a href="/">Library</a>
+    <a href="/status">Status</a>
+    <a href="/settings">Settings</a>
+  </nav>
+  
+  
+</header>
+<main>
+
+<div class="alert alert-error" role="alert" data-error="password">Wrong password.</div>
+
+<form class="card" method="post" action="/login" style="max-width: 24rem; margin: 3rem auto">
+  <h1>Log in</h1>
+  <input type="hidden" name="next" value="/status">
+  <div class="field"><label for="password">Password</label>
+    <input class="input" id="password" name="password" type="password" autocomplete="current-password" autofocus required></div>
+  <button class="btn" type="submit">Log in</button>
+</form>
+</main>
+</body>
+</html>

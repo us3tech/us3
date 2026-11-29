@@ -1,0 +1,27 @@
+{{define "rename"}}{{template "ui-top" .}}
+<h1>{{.T "Rename"}}</h1>
+<form class="card" method="post" action="/library/rename">
+  <input type="hidden" name="path" value="{{.Data.Path}}">
+  <input type="hidden" name="line" value="{{.Data.Line}}">
+  <input type="hidden" name="title" value="{{.Data.Title}}">
+  <div class="field">
+    <label for="new">{{.T "New title"}}</label>
+    <input class="input" id="new" name="new" value="{{.Data.New}}" required autofocus>
+    <p class="hint">{{.T "It comes from the link. A slash files it into a folder, as in Movies/Tears of Steel."}}</p>
+  </div>
+  <div class="row"><button class="btn" type="submit">{{.T "Save"}}</button>
+  <a class="btn btn-outline" href="/">{{.T "Cancel"}}</a></div>
+</form>
+{{template "ui-bottom" .}}{{end}}
+
+{{define "remove"}}{{template "ui-top" .}}
+<h1>{{.T "Remove"}}</h1>
+<form class="card" method="post" action="/library/remove">
+  <input type="hidden" name="path" value="{{.Data.Path}}">
+  <input type="hidden" name="line" value="{{.Data.Line}}">
+  <input type="hidden" name="title" value="{{.Data.Title}}">
+  <p>{{.Tf "Remove %s from the library? The film stays on Usenet; its link adds it again." .Data.Title}}</p>
+  <div class="row"><button class="btn btn-destructive" type="submit">{{.T "Remove"}}</button>
+  <a class="btn btn-outline" href="/">{{.T "Cancel"}}</a></div>
+</form>
+{{template "ui-bottom" .}}{{end}}

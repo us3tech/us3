@@ -1,0 +1,45 @@
+{{/* The settings cards both tools share (docs/shared-webui-design.md §2).
+Each takes (card $ data): .P is the page, for its words, .Data the card's own. */}}
+{{define "ui-card-language"}}<form class="card" id="language" method="post" action="/settings/language">
+  <h2>{{.P.T "Language"}}</h2>
+  <div class="row"><div class="grow"><select class="input" data-apply name="lang">
+    <option value=""{{if eq .Data ""}} selected{{end}}>{{.P.T "As the browser says"}}</option>
+    <option value="en"{{if eq .Data "en"}} selected{{end}}>English</option>
+    <option value="de"{{if eq .Data "de"}} selected{{end}}>Deutsch</option>
+  </select></div>
+  <button class="btn" type="submit" data-autosave-hide>{{.P.T "Save"}}</button></div>
+</form>{{end}}
+
+{{define "ui-card-protection"}}{{with .Data}}<form class="card" id="protection" method="post" action="/settings/password">
+  <h2>{{$.P.T "Protection"}}</h2>
+  {{if .Protected}}
+  <p class="muted">{{.Note}}</p>
+  <div class="field"><label for="current">{{$.P.T "Current password"}}</label><input class="input" id="current" name="current" type="password" autocomplete="current-password"></div>
+  {{else}}
+  <p class="muted">{{.Note}}</p>
+  {{end}}
+  <div class="row">
+    <div class="grow"><label for="new">{{$.P.T "New password"}}</label><input class="input" id="new" name="new" type="password" autocomplete="new-password"></div>
+    <div class="grow"><label for="again">{{$.P.T "New password again"}}</label><input class="input" id="again" name="again" type="password" autocomplete="new-password"></div>
+  </div>
+  <div class="row">
+    <button class="btn" name="action" value="{{if .Protected}}change{{else}}set{{end}}" type="submit">{{if .Protected}}{{$.P.T "Change password"}}{{else}}{{$.P.T "Set password"}}{{end}}</button>
+    {{if .Protected}}<button class="btn btn-destructive" name="action" value="remove" type="submit">{{$.P.T "Remove password"}}</button>{{end}}
+  </div>
+</form>{{end}}{{end}}
+
+{{define "ui-card-computer"}}{{with .Data}}{{if .Show}}<form class="card" id="desktop" method="post" action="/settings/desktop" data-autosave data-saved="{{$.P.T "Saved."}}" data-failed="{{$.P.T "This could not be changed. Reload the page and try again."}}">
+  <h2>{{$.P.T "This computer"}}</h2>
+  {{if .CanTray}}<div class="field"><label class="check"><input type="checkbox" data-apply name="tray"{{if .Tray}} checked{{end}}> {{$.P.Tf "Show %s in the menu bar or the notification area" $.P.Frame.Name}}</label>
+    <p class="hint">{{$.P.Tf "Without the icon, quit %s with the button below. A second start opens this page." $.P.Frame.Name}}</p></div>{{end}}
+{{range .Switches}}  <div class="field"><label class="check"><input type="checkbox" data-apply name="{{.Name}}"{{if .On}} checked{{end}}> {{.Label}}</label>{{if .Note}}
+    <p class="hint">{{.Note}}</p>{{end}}</div>
+{{end}}  <div class="row">
+    {{if .Saves}}<button class="btn" name="action" value="save" type="submit" data-autosave-hide>{{$.P.T "Save"}}</button>{{end}}
+    {{if .CanNotify}}<button class="btn btn-outline" name="action" value="notify" type="submit">{{$.P.T "Test notification"}}</button>{{end}}{{if .CanQuit}}<button class="btn btn-destructive" name="action" value="quit" type="submit">{{$.P.Tf "Quit %s" $.P.Frame.Name}}</button>{{end}}
+    <p class="hint" data-status aria-live="polite"></p>
+  </div>
+</form>{{end}}{{end}}{{end}}
+
+{{/* Outside the "This computer" card, so a NAS shows it too (docs/release-design.md §6). */}}
+{{define "ui-version"}}<p class="hint" id="version">{{.Tf "Version %s" .Version}}</p>{{end}}

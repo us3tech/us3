@@ -1,0 +1,46 @@
+/*
+ * What only turbine's pages need: the library, playback, the status
+ * page. The shared look is ui.css, loaded before this file
+ * (docs/shared-webui-design.md §3).
+ */
+.choices { border: 0; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
+.alert[data-hint] { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+
+/* The library: folders fold open, entries are rows. */
+.tree { list-style: none; margin: 0; padding: 0; }
+.tree .tree { padding-left: 1.25rem; }
+.entry {
+  display: flex; align-items: center; gap: 0.75rem;
+  padding: 0.375rem 0.5rem; border-bottom: 1px solid hsl(var(--border));
+}
+.entry .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.entry .size { color: hsl(var(--muted-foreground)); white-space: nowrap; }
+.filter { position: relative; margin-bottom: 0.75rem; }
+.filter .icon { position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: hsl(var(--muted-foreground)); pointer-events: none; }
+.filter .input { padding-left: 2.25rem; }
+.menu > summary.failed { color: hsl(var(--destructive-text)); }
+.entry > a.btn.failed { color: hsl(var(--destructive-text)); }
+.player { width: min(960px, calc(100vw - 2rem)); padding: 1rem; border: 1px solid hsl(var(--border)); border-radius: var(--radius); background: hsl(var(--card)); color: hsl(var(--foreground)); }
+.player::backdrop { background: rgb(0 0 0 / 0.6); }
+.player video { display: block; width: 100%; max-height: 70vh; background: #000; border-radius: calc(var(--radius) - 2px); }
+.player form { display: flex; justify-content: flex-end; margin-top: 0.75rem; }
+details:not(.menu) > summary { cursor: pointer; padding: 0.375rem 0.5rem; font-weight: 500; border-bottom: 1px solid hsl(var(--border)); }
+
+/* Status: three tiles, the throughput tile twice as wide. */
+.tiles { display: flex; gap: 0.875rem; flex-wrap: wrap; }
+.tile { flex: 1; min-width: 10rem; border: 1px solid hsl(var(--border)); border-radius: calc(var(--radius) + 2px); padding: 0.75rem 0.875rem; }
+.tile.wide { flex: 2; min-width: 15rem; }
+.tile .label { font-size: 0.75rem; color: hsl(var(--muted-foreground)); margin-bottom: 0.25rem; }
+.tile .value { font-size: 1.625rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.tile .value small { font-size: 0.8125rem; color: hsl(var(--muted-foreground)); font-weight: 400; }
+.meter { height: 0.625rem; border-radius: 999px; background: hsl(var(--secondary)); overflow: hidden; margin-top: 0.625rem; }
+.meter > div { height: 100%; background: hsl(var(--primary)); transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1); }
+.notices { list-style: none; margin: 0; padding: 0; }
+.notices li { padding: 0.5rem 0; border-bottom: 1px solid hsl(var(--border)); display: flex; gap: 0.75rem; }
+.notices time { color: hsl(var(--muted-foreground)); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.copy { display: flex; gap: 0.5rem; }
+.copy .input { font-family: ui-monospace, monospace; }
+
+@media (prefers-reduced-motion: reduce) {
+  .meter > div { transition: none; }
+}

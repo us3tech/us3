@@ -1,0 +1,22 @@
+{{define "strip"}}{{with .Data}}<section class="strip" id="strip" data-strip data-from="{{.Back}}" aria-label="{{$.T "Upload control"}}">
+  <div class="strip-state" id="strip-state" data-strip-part>
+    <form method="post" action="{{if .Paused}}/resume{{else}}/pause{{end}}" data-pause><input type="hidden" name="back" value="{{.Back}}">
+      <button class="pause" type="submit" aria-label="{{if .Paused}}{{$.T "Resume the upload"}}{{else}}{{$.T "Pause the upload"}}{{end}}" title="{{if .Paused}}{{$.T "Resume the upload"}}{{else}}{{$.T "Pause the upload"}}{{end}}">{{if .Paused}}{{template "ui-icon-play"}}{{else}}{{template "ui-icon-pause"}}{{end}}</button></form>
+    <div class="what" data-state="{{.State}}"><span class="title" aria-live="polite">{{.Title}}</span><span class="muted" data-s="line">{{.Line}}</span>{{if .Since}}<span class="muted">{{.Since}}</span>{{end}}</div>
+  </div>
+  <div class="strip-lanes" aria-hidden="true">
+    <div class="lanes">{{range .Lanes}}<span class="lane{{if not .Busy}} idle{{end}}{{if .Full}} full{{end}}" data-lane><i></i></span>{{end}}</div>
+    <span class="muted small" data-s="conn">{{.Conn}}</span>
+  </div>
+  <div class="strip-curve">
+    {{template "ui-curve" .Curve}}
+    <span class="rate"><span class="muted">{{$.T "Throughput"}}</span><span class="num" data-s="rate">{{.Rate}}</span></span>
+  </div>
+  <dl class="strip-times" id="strip-times" data-strip-part>
+    {{if .File}}<dt class="muted">{{$.T "This file"}}</dt><dd class="num" data-s="file">{{.File}}</dd>{{end}}
+    {{if .Queue}}<dt class="muted">{{$.T "Queue"}}</dt><dd class="num" data-s="queue">{{.Queue}}</dd>{{end}}
+    {{if .Running}}<dt class="muted">{{$.T "Running for"}}</dt><dd class="num" data-s="running">{{.Running}}</dd>{{end}}
+  </dl>
+  <p class="strip-care" id="strip-care" data-strip-part{{if not .Red}} hidden{{end}}>{{if .Red}}<a href="/aftercare">{{.NeedYou}}</a>{{end}}</p>
+</section>
+{{end}}{{end}}

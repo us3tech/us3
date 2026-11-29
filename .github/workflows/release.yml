@@ -1,0 +1,40 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  release:
+    # macOS for codesign: build/release signs the .app bundles ad hoc only where it works.
+    runs-on: macos-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # The tag v0.1.0 becomes version 0.1.0; the site builds download URLs from it.
+      - run: make release VERSION="${GITHUB_REF_NAME#v}"
+      - name: Publish
+        run: |
+          flags=""
+          # Tags like v0.2.0-rc1 are pre-releases and never become "latest",
+          # so the site keeps reading the last stable release.json.
+          case "$GITHUB_REF_NAME" in
+            *-*) flags="--prerelease" ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" $flags dist/*.zip dist/release.json
+          gh release edit "$GITHUB_REF_NAME" --draft=false
+      # Events created by GITHUB_TOKEN do not trigger workflows, so the
+      # release event never reaches site.yml; dispatch it explicitly.
+      - name: Rebuild site
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: gh workflow run site.yml --ref main

@@ -1,0 +1,4 @@
+{{define "ui-curve"}}<svg class="curve" id="curve" viewBox="0 0 300 56" preserveAspectRatio="none" aria-hidden="true" data-samples="{{.Samples}}"{{if .Tick}} data-tick="{{.Tick}}"{{end}}>
+        <defs><linearGradient id="curve-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-opacity=".18"/><stop offset="1" stop-opacity="0"/></linearGradient></defs>
+        <g id="curve-g"><path class="area" id="curve-area" d="{{.Area}}"/><path class="line" id="curve-line" d="{{.Line}}"/></g>
+      </svg>{{end}}

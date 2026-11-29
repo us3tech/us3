@@ -1,0 +1,26 @@
+{
+  "RT_GROUP_ICON": {
+    "APP": {
+      "0000": "../../../build/desktop/pmpwrk/app.ico"
+    }
+  },
+  "RT_MANIFEST": {
+    "#1": {
+      "0409": "../pmpwrk.manifest"
+    }
+  },
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "info": {
+          "0409": {
+            "FileDescription": "pmpwrk",
+            "FileVersion": "dev",
+            "ProductName": "pmpwrk",
+            "OriginalFilename": "pmpwrk.exe"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{{define "status"}}{{template "ui-top" .}}
+<h1>{{.T "Status"}}</h1>
+{{with .Data}}
+<div id="standing">{{template "standing" $}}</div>
+<div class="card">
+  <div class="tiles" id="tiles">
+    <div class="tile wide">
+      <div class="label">{{$.T "Throughput · last minute"}}</div>
+      <div class="value"><span id="rate" data-bytes="{{.Tiles.RateBytes}}">{{.Tiles.Rate}}</span> <small>MB/s</small></div>
+      {{template "ui-curve" .Tiles.Curve}}
+    </div>
+    <div class="tile">
+      <div class="label">{{$.T "Connections"}}</div>
+      <div class="value" id="conn">{{.Tiles.Busy}} <small>/ {{.Tiles.Size}}</small></div>
+      <div class="meter"><div id="meter" style="width: {{.Tiles.BusyPct}}%"></div></div>
+    </div>
+    <div class="tile">
+      <div class="label">{{$.T "Loaded since the start"}}</div>
+      <div class="value" id="total">{{.Tiles.Total}} <small>GB</small></div>
+      <div class="hint">{{$.T "Starts again at zero after a restart."}}</div>
+    </div>
+  </div>
+</div>
+{{if or .DAV .Mount}}<div class="card">
+  {{if .DAV}}<label for="dav">{{$.T "WebDAV address"}}</label>
+  <div class="copy field"><input class="input" id="dav" value="{{.DAV}}" readonly onclick="this.select()">
+  <button class="btn btn-outline" type="button" data-copy="#dav" hidden>{{$.T "Copy"}}</button></div>{{end}}
+  {{if .Mount}}<p data-mounted>{{$.Tf "The library is mounted on %s." .Mount}}</p>{{end}}
+</div>{{end}}
+<div class="card"><h2>{{$.T "Notices"}}</h2><div id="notices">{{template "notices" $}}</div></div>
+{{if .Log}}<p class="hint"><a href="/log">{{$.T "Log of this run"}}</a></p>{{end}}
+{{end}}
+{{template "ui-bottom" .}}{{end}}
+
+{{define "standing"}}{{range .Data.Standing}}<div class="alert alert-warning" data-standing="{{.Key}}">{{.Text}}</div>{{end}}{{end}}
+
+{{define "notices"}}{{template "standing-oob" .}}{{if .Data.Notices}}<ul class="notices">{{range .Data.Notices}}<li{{if .Warn}} class="warn"{{end}}><time>{{.Time}}</time><span>{{.Text}}</span></li>{{end}}</ul>
+{{else}}<p class="muted">{{$.T "Nothing to report. Gaps in a film and problems with the news server show up here."}}</p>{{end}}{{end}}
+
+{{define "standing-oob"}}<template data-for="standing">{{template "standing" .}}</template>{{end}}
+
+{{define "tiles"}}{{with .Data.Tiles}}<span data-id="rate" data-bytes="{{.RateBytes}}">{{.Rate}}</span><span data-id="conn">{{.Busy}} <small>/ {{.Size}}</small></span><span data-id="meter" data-width="{{.BusyPct}}"></span><span data-id="total">{{.Total}} <small>GB</small></span><span data-id="samples" data-samples="{{.Curve.Samples}}"></span>{{end}}{{end}}

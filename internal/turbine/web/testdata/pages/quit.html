@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>turbine</title>
+<style>
+/*
+ * The look both tools share (docs/shared-webui-design.md §2), loaded
+ * before the app's own stylesheet. It follows shadcn/ui (MIT, © 2023
+ * shadcn): its zinc theme's HSL tokens, radius and component shapes, in
+ * plain CSS without React (docs/web-design.md §2.7). Geist: SIL Open Font
+ * License 1.1, see fonts/OFL.txt. Icons: Lucide, ISC (parts MIT), see
+ * icons-LICENSE.txt.
+ */
+
+
+:root {
+  --background: 0 0% 100%;
+  --foreground: 240 10% 3.9%;
+  --card: 0 0% 100%;
+  --primary: 240 5.9% 10%;
+  --primary-foreground: 0 0% 98%;
+  --secondary: 240 4.8% 95.9%;
+  --secondary-foreground: 240 5.9% 10%;
+  --muted: 240 4.8% 95.9%;
+  --muted-foreground: 240 3.8% 46.1%;
+  --destructive: 0 84.2% 60.2%;
+  --destructive-text: 0 84.2% 60.2%;
+  --destructive-foreground: 0 0% 98%;
+  --warning: 38 92% 50%;
+  --border: 240 5.9% 90%;
+  --input: 240 5.9% 90%;
+  --ring: 240 10% 3.9%;
+  --radius: 0.5rem;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: 240 3.4% 11.4%;
+    --foreground: 240 11.1% 96.5%;
+    --card: 240 2.2% 17.6%;
+    --primary: 240 11.1% 96.5%;
+    --primary-foreground: 240 3.4% 11.4%;
+    --secondary: 240 1.7% 23.1%;
+    --secondary-foreground: 240 11.1% 96.5%;
+    --muted: 240 1.7% 23.1%;
+    --muted-foreground: 240 3.5% 61%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-text: 0 84% 70%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 1.8% 22.4%;
+    --input: 240 1.4% 28.6%;
+    --ring: 240 4.9% 83.9%;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; } /* .btn's display would otherwise win */
+/* The page colour lives on the canvas alone: Chromium colour-manages the
+   canvas and painted boxes apart, a one-step edge that shows on OLED. */
+html { background: hsl(var(--background)); }
+body {
+  margin: 0;
+  font: 14px/1.5 "Geist", ui-sans-serif, system-ui, sans-serif;
+  color: hsl(var(--foreground));
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; }
+h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 1rem; }
+h2 { font-size: 1rem; font-weight: 600; margin: 0 0 0.75rem; }
+.muted { color: hsl(var(--muted-foreground)); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* The bar: name, three tabs, the notice on the right. */
+.bar {
+  display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;
+  padding: 0.75rem 1.5rem; border-bottom: 1px solid hsl(var(--border));
+}
+.brand { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; letter-spacing: -0.02em; }
+.tabs { display: flex; gap: 0.25rem; }
+.tabs a {
+  padding: 0.375rem 0.75rem; border-radius: calc(var(--radius) - 2px);
+  text-decoration: none; color: hsl(var(--muted-foreground)); font-weight: 500;
+}
+.tabs a:hover { color: hsl(var(--foreground)); }
+.tabs a[aria-current="page"] { background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground)); }
+.notice-open {
+  margin-left: auto; font-size: 0.8125rem; color: hsl(var(--muted-foreground));
+  text-decoration: none; border: 1px solid hsl(var(--border));
+  border-radius: 999px; padding: 0.125rem 0.625rem;
+}
+.notice-open:hover { color: hsl(var(--foreground)); }
+.logout { margin-left: auto; }
+
+main { max-width: 60rem; margin: 0 auto; padding: 1.5rem; }
+
+.card {
+  background: hsl(var(--card)); border: 1px solid hsl(var(--border));
+  border-radius: calc(var(--radius) + 4px); padding: 1.25rem; margin-bottom: 1.25rem;
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+}
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  height: 2.25rem; padding: 0 1rem; border-radius: calc(var(--radius) - 2px);
+  font: inherit; font-weight: 500; cursor: pointer; text-decoration: none;
+  border: 1px solid transparent;
+  background: hsl(var(--primary)); color: hsl(var(--primary-foreground));
+}
+.btn:hover { opacity: 0.9; }
+.btn:focus-visible, .input:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.btn-secondary { background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground)); }
+.btn-outline { background: transparent; color: inherit; border-color: hsl(var(--input)); }
+.btn-destructive { background: hsl(var(--destructive)); color: hsl(var(--destructive-foreground)); }
+.btn-ghost { background: transparent; color: inherit; height: 2rem; padding: 0 0.5rem; }
+.btn-ghost:hover { background: hsl(var(--secondary)); opacity: 1; }
+
+.input, select.input {
+  height: 2.25rem; width: 100%; padding: 0 0.75rem; font: inherit; color: inherit;
+  background: transparent; border: 1px solid hsl(var(--input));
+  border-radius: calc(var(--radius) - 2px);
+}
+.input-large { height: 2.75rem; font-size: 1rem; }
+label { display: block; font-weight: 500; margin-bottom: 0.375rem; }
+.field { margin-bottom: 1rem; }
+.hint { font-size: 0.8125rem; color: hsl(var(--muted-foreground)); margin-top: 0.25rem; }
+.row { display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap; }
+.row > .grow { flex: 1; min-width: 12rem; }
+.row + .row { margin-top: 1rem; }
+.check { display: flex; gap: 0.5rem; align-items: center; font-weight: 400; }
+
+.alert {
+  border: 1px solid hsl(var(--border)); border-radius: var(--radius);
+  padding: 0.75rem 1rem; margin-bottom: 1rem;
+}
+.alert-error { border-color: hsl(var(--destructive-text)); color: hsl(var(--destructive-text)); }
+.alert-warning { border-color: hsl(var(--warning)); }
+[data-status="error"] { color: hsl(var(--destructive-text)); }
+
+.badge {
+  display: inline-block; font-size: 0.75rem; font-weight: 600;
+  padding: 0.125rem 0.5rem; border-radius: 999px;
+  background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground));
+}
+
+.icon { flex: none; }
+.btn-ghost .icon { display: block; }
+.menu { position: relative; }
+.menu > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; border-bottom: 0; padding: 0 0.5rem; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu-list {
+  position: absolute; right: 0; top: 100%; z-index: 10; min-width: 9rem; margin: 0.25rem 0 0; padding: 0.25rem; list-style: none;
+  background: hsl(var(--card)); border: 1px solid hsl(var(--border)); border-radius: calc(var(--radius) - 2px);
+  box-shadow: 0 4px 12px 0 rgb(0 0 0 / 0.15);
+}
+.menu-item { display: block; width: 100%; text-align: left; padding: 0.375rem 0.5rem; font: inherit; color: inherit; background: transparent; border: 0; border-radius: calc(var(--radius) - 4px); cursor: pointer; }
+.menu-item:hover, .menu-item:focus-visible { background: hsl(var(--secondary)); outline: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.curve { display: block; width: 100%; height: 3.5rem; margin-top: 0.375rem; overflow: hidden; }
+.curve .line { fill: none; stroke: hsl(var(--primary)); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.curve .area { fill: url(#curve-fill); }
+.curve stop { stop-color: hsl(var(--primary)); }
+
+.quit-icon { display: block; width: 2.5rem; height: 2.5rem; margin: 0 auto 1rem; }
+</style>
+</head>
+<body>
+<main>
+<div class="card" data-quit style="text-align:center">
+<!-- turbine's mark: a turbine wheel with its blades cut out of the disc, so it
+works on any background and as a one-colour tray icon. -->
+<svg class="quit-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+<style>.disc{fill:#18181b}@media (prefers-color-scheme: dark){.disc{fill:#fafafa}}</style>
+<defs>
+<mask id="m">
+<rect width="24" height="24" fill="white"/>
+<path d="M12.00 8.60C12.39 6.55 14.51 4.59 17.20 4.29A9.3 9.3 0 0 1 19.89 7.07C17.14 6.10 14.23 7.01 13.16 8.81A3.4 3.4 0 0 0 12.00 8.60Z" fill="black"/>
+<path d="M14.66 9.88C16.50 8.91 19.36 9.34 21.27 11.26A9.3 9.3 0 0 1 20.77 15.09C19.82 12.35 17.29 10.63 15.22 10.92A3.4 3.4 0 0 0 14.66 9.88Z" fill="black"/>
+<path d="M15.31 12.76C17.23 13.59 18.67 16.10 18.36 18.79A9.3 9.3 0 0 1 15.05 20.79C16.60 18.33 16.37 15.28 14.86 13.84A3.4 3.4 0 0 0 15.31 12.76Z" fill="black"/>
+<path d="M13.48 15.06C14.01 17.08 12.96 19.77 10.66 21.20A9.3 9.3 0 0 1 7.03 19.86C9.92 19.54 12.16 17.46 12.34 15.38A3.4 3.4 0 0 0 13.48 15.06Z" fill="black"/>
+<path d="M10.52 15.06C9.28 16.74 6.52 17.59 3.97 16.69A9.3 9.3 0 0 1 2.76 13.02C4.81 15.08 7.83 15.53 9.57 14.37A3.4 3.4 0 0 0 10.52 15.06Z" fill="black"/>
+<path d="M8.69 12.76C6.60 12.83 4.22 11.20 3.33 8.65A9.3 9.3 0 0 1 5.44 5.41C5.11 8.30 6.64 10.94 8.63 11.58A3.4 3.4 0 0 0 8.69 12.76Z" fill="black"/>
+<path d="M9.34 9.88C7.98 8.30 7.77 5.42 9.21 3.13A9.3 9.3 0 0 1 13.06 2.76C10.60 4.30 9.49 7.15 10.23 9.10A3.4 3.4 0 0 0 9.34 9.88Z" fill="black"/>
+</mask>
+</defs>
+<circle cx="12" cy="12" r="11" class="disc" mask="url(#m)"/>
+</svg>
+
+<h1>turbine has quit.</h1>
+<p class="muted">Start it again to come back here.</p>
+</div>
+</main>
+</body>
+</html>

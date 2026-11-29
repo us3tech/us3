@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>turbine</title>
+<link rel="preload" href="/static/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/ui.css">
+<link rel="stylesheet" href="/static/turbine.css">
+<script src="/static/ui.js" defer></script>
+<script src="/static/turbine.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <span class="brand"><img src="/static/icon.svg" alt="" width="20" height="20">turbine</span>
+  <nav class="tabs">
+    <a href="/" aria-current="page">Library</a>
+    <a href="/status">Status</a>
+    <a href="/settings">Settings</a>
+  </nav>
+  <a class="notice-open" href="/settings#protection">No password — reachable by anyone on the network</a>
+  
+</header>
+<main>
+
+
+
+<h1>Remove</h1>
+<form class="card" method="post" action="/library/remove">
+  <input type="hidden" name="path" value="Tears of Steel.mkv">
+  <input type="hidden" name="line" value="3">
+  <input type="hidden" name="title" value="Tears of Steel">
+  <p>Remove Tears of Steel from the library? The film stays on Usenet; its link adds it again.</p>
+  <div class="row"><button class="btn btn-destructive" type="submit">Remove</button>
+  <a class="btn btn-outline" href="/">Cancel</a></div>
+</form>
+</main>
+</body>
+</html>

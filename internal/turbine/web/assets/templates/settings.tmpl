@@ -1,0 +1,61 @@
+{{define "settings"}}{{template "ui-top" .}}
+<h1>{{.T "Settings"}}</h1>
+{{with .Data}}
+<form class="card" id="news" method="post" action="/settings/news">
+  <h2>{{$.T "News server"}}</h2>
+  <div class="row">
+    <div class="grow"><label for="host">{{$.T "Server"}}</label><input class="input" id="host" name="host" value="{{.Host}}" required></div>
+    <div><label for="port">{{$.T "Port"}}</label><input class="input num" id="port" name="port" value="{{.Port}}" inputmode="numeric" size="6"></div>
+  </div>
+  <div class="field"><label class="check"><input type="checkbox" name="tls"{{if .TLS}} checked{{end}}> {{$.T "SSL"}}</label></div>
+  <div class="row">
+    <div class="grow"><label for="user">{{$.T "User name"}}</label><input class="input" id="user" name="user" value="{{.User}}" autocomplete="username"></div>
+    <div class="grow"><label for="password">{{$.T "Password"}}</label>
+      <input class="input" id="password" name="password" type="password" autocomplete="new-password"{{if .HasPass}} placeholder="{{$.T "unchanged"}}"{{end}}></div>
+  </div>
+  <div class="field"><label for="connections">{{$.T "Connections"}}</label>
+    <input class="input num" id="connections" name="connections" value="{{.Connections}}" inputmode="numeric" size="4">
+    <p class="hint">{{$.T "As many as your account allows at once; turbine uses no more."}}</p></div>
+  {{if .Answer}}<div class="alert{{if ne .Answer "ok"}} alert-warning{{end}}" data-answer="{{.Answer}}">{{.Result}}</div>{{end}}
+  <div class="row">
+    <button class="btn btn-outline" name="action" value="test" type="submit">{{$.T "Test connection"}}</button>
+    <button class="btn" name="action" value="save" type="submit">{{$.T "Save"}}</button>
+  </div>
+</form>
+
+<form class="card" id="shares" method="post" action="/settings/shares" data-autosave data-saved="{{$.T "Saved."}}" data-failed="{{$.T "This could not be changed. Reload the page and try again."}}">
+  <h2>{{$.T "Shares"}}</h2>
+  <div class="field"><label for="webport">{{$.T "Port of this interface"}}</label>
+    <input class="input num" id="webport" name="webport" value="{{.WebPort}}" inputmode="numeric" size="6">
+    <p class="hint">{{$.T "Takes effect after a restart."}}{{if ne .WebPort .RunPort}} {{$.Tf "This run uses port %d." .RunPort}}{{end}}</p></div>
+  {{if .CanMount}}<div class="field"><label for="mount">{{$.T "Mount folder"}}</label>
+    <input class="input" id="mount" name="mount" value="{{.Mount}}" placeholder="/volume1/us3">
+    <p class="hint">{{$.T "An existing, empty folder. Leave it empty for no mount."}}</p></div>{{end}}
+  <div class="field"><label class="check"><input type="checkbox" data-apply name="webdav"{{if .WebDAV}} checked{{end}}> {{$.T "Share the library over WebDAV"}}</label></div>
+  <div class="row">
+    <button class="btn" type="submit">{{$.T "Save"}}</button>
+    <p class="hint" data-status aria-live="polite"></p>
+  </div>
+</form>
+
+<section class="card" id="playback" data-playback>
+  <h2>{{$.T "Playback on this device"}}</h2>
+  <noscript><p class="muted">{{$.T "Choosing a player needs JavaScript. Without it, play downloads a playlist that VLC and other players open."}}</p></noscript>
+  <fieldset class="choices" data-playback-choice hidden>
+    <legend class="sr-only">{{$.T "Playback on this device"}}</legend>
+    <p class="hint">{{$.T "Applies only to this browser on this device."}}</p>
+    <label class="check"><input type="radio" name="player" value="playlist" checked> {{$.T "Playlist (VLC & others)"}}</label>
+    <div data-iina hidden><label class="check"><input type="radio" name="player" value="iina"> IINA</label>
+      <p class="hint">{{$.T "IINA must be installed. A browser cannot tell whether it is; without it, pressing play does nothing."}}</p></div>
+    <label class="check"><input type="radio" name="player" value="browser"> {{$.T "Browser"}}</label>
+  </fieldset>
+</section>
+
+{{template "ui-card-language" (card $ .Lang)}}
+
+{{template "ui-card-protection" (card $ (.Protection $.Lang))}}
+
+{{template "ui-card-computer" (card $ (.Computer $.Lang))}}
+{{end}}
+{{template "ui-version" .}}
+{{template "ui-bottom" .}}{{end}}

@@ -1,0 +1,56 @@
+<form class="card" id="files" method="post" action="/source/add" data-part>
+  <h2>Files</h2>
+  <ul class="files"><li class="file" data-name="Agent 327 (2017).mkv">
+    <input type="checkbox" disabled aria-hidden="true">
+    <span class="name">Agent 327 (2017).mkv</span><span class="muted num">1 kB</span>
+    <span class="badge" data-state="stopped">Stopped</span>
+    
+    <button class="btn btn-ghost" type="submit" formaction="/jobs/20261007-120000-222222/retry" name="from" value="source" aria-label="Retry" title="Retry"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
+    
+  </li><li class="file" data-name="Coffee Run (2020).mkv">
+    <input type="checkbox" name="file" value="Coffee Run (2020).mkv" aria-label="Choose Coffee Run (2020).mkv">
+    <span class="name">Coffee Run (2020).mkv</span><span class="muted num">1 kB</span>
+    <span class="badge" data-state="new">New</span>
+    <button class="btn btn-ghost" type="submit" name="one" value="Coffee Run (2020).mkv" aria-label="Add Coffee Run (2020).mkv to the queue" title="Add to the queue"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
+    
+    
+  </li><li class="file" data-name="Cosmos Laundromat (2015).mkv">
+    <input type="checkbox" disabled aria-hidden="true">
+    <span class="name">Cosmos Laundromat (2015).mkv</span><span class="muted num">1 kB</span>
+    <span class="badge" data-state="failed">Failed</span>
+    
+    <button class="btn btn-ghost" type="submit" formaction="/jobs/20261008-093100-111111/retry" name="from" value="source" aria-label="Retry" title="Retry"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
+    
+  </li><li class="file" data-name="Hero (2018).mkv">
+    <input type="checkbox" disabled aria-hidden="true">
+    <span class="name">Hero (2018).mkv</span><span class="muted num">1 kB</span>
+    <span class="badge" data-state="queued">In the queue · position 2</span>
+    
+    
+    
+  </li><li class="file" data-name="Spring (2019).mkv">
+    <input type="checkbox" disabled aria-hidden="true">
+    <span class="name">Spring (2019).mkv</span><span class="muted num">1 kB</span>
+    <span class="badge" data-state="queued">In the queue · position 1</span>
+    
+    
+    
+  </li><li class="file" data-name="Sprite Fright.ts">
+    <input type="checkbox" disabled aria-hidden="true">
+    <span class="name">Sprite Fright.ts</span><span class="muted num">1 kB</span>
+    <span class="badge" data-state="refused">Cannot be uploaded: extension &#34;ts&#34; is not three lowercase letters or digits</span>
+    
+    
+    
+  </li><li class="file" data-name="Tears of Steel (2012).mkv">
+    <input type="checkbox" disabled aria-hidden="true">
+    <span class="name">Tears of Steel (2012).mkv</span><span class="muted num">800 kB</span>
+    <span class="badge" data-state="uploading">Uploading</span>
+    
+    
+    
+  </li></ul>
+  <div class="row"><button class="btn" type="submit"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Add the chosen files</button></div>
+  
+  <p class="hint">Uploaded files move to $DIR/done. Nothing is ever deleted: the unchanged file is how aftercare repairs an upload.</p>
+</form>

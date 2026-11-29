@@ -1,0 +1,31 @@
+{{define "ui-top"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Frame.Name}}</title>
+<link rel="preload" href="/static/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" type="image/svg+xml" href="{{.Frame.Icon}}">
+<link rel="stylesheet" href="/static/ui.css">
+{{range .Frame.Styles}}<link rel="stylesheet" href="{{.}}">
+{{end}}<script src="/static/ui.js" defer></script>
+{{range .Frame.Scripts}}<script src="{{.}}" defer></script>
+{{end}}</head>
+<body>
+<header class="bar">
+  <span class="brand"><img src="{{.Frame.Icon}}" alt="" width="20" height="20">{{.Frame.Name}}</span>
+  <nav class="tabs">
+{{range .Tabs}}    <a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>
+{{end}}  </nav>
+  {{if .Open}}<a class="notice-open" href="/settings#protection">{{if .Local}}{{.T "No password — reachable from this computer only"}}{{else}}{{.T "No password — reachable by anyone on the network"}}{{end}}</a>{{end}}
+  {{if and .Protected (ne .Tab "")}}<form class="logout" method="post" action="/logout"><button class="btn btn-ghost" type="submit">{{.T "Log out"}}</button></form>{{end}}
+</header>
+{{.Strip}}<main>
+{{if .Flash}}<div class="alert" role="status">{{.Flash}}</div>{{end}}
+{{if .Error}}<div class="alert alert-error" role="alert" data-error="{{.ErrorKind}}">{{.Error}}</div>{{end}}
+{{end}}
+
+{{define "ui-bottom"}}</main>
+</body>
+</html>
+{{end}}

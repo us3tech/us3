@@ -1,0 +1,39 @@
+{{define "library"}}{{template "ui-top" .}}
+<h1>{{.T "Library"}}</h1>
+{{if .Data.LinksHint}}<form class="alert" data-hint="links" method="post" action="/settings/desktop"><span>{{.T "Links do not open with turbine yet."}}</span> <button class="btn btn-outline" name="action" value="links">{{.T "Open links with turbine"}}</button></form>{{end}}
+<form class="card" method="post" action="/library/add">
+  <div class="field">
+    <label for="link">{{.T "Paste a link"}}</label>
+    <input class="input input-large" id="link" name="link" value="{{.Data.Link}}" placeholder="nzblnk:?t=…" autocomplete="off" required autofocus>
+  </div>
+  <div class="row">
+    <div class="grow">
+      <label for="title">{{.T "Title"}}</label>
+      <input class="input" id="title" name="title" value="{{.Data.Title}}">
+      <p class="hint">{{.T "It comes from the link. A slash files it into a folder, as in Movies/Tears of Steel."}}</p>
+    </div>
+    <button class="btn" type="submit">{{.T "Add"}}</button>
+  </div>
+</form>
+<div class="card" data-library data-copied="{{.T "Copied"}}" data-failed="{{.T "Copying failed"}}" data-play-failed="{{.T "Playing failed"}}">
+  {{if .Data.Nodes}}<div class="filter" data-filter hidden>{{template "ui-icon-search"}}<input class="input" type="search" aria-label="{{.T "Filter"}}" placeholder="{{.T "Filter"}}" autocomplete="off"></div>
+  <ul class="tree">{{range .Data.Nodes}}{{template "node" (pair $ .)}}{{end}}</ul>
+  {{else}}<p class="muted">{{.T "The library is empty. Paste a link above to add the first film."}}</p>{{end}}
+  <p class="hint">{{.T "Media servers show new titles after their next library scan."}}</p>
+  {{if .Data.DAV}}<dialog class="player" data-player>
+    <video controls autoplay playsinline></video>
+    <p data-unplayable hidden>{{.T "This browser cannot play this file. Choose ‘Playlist’ in the settings to play it with VLC."}}</p>
+    <form method="dialog"><button class="btn btn-outline" type="submit">{{.T "Close"}}</button></form>
+  </dialog>{{end}}
+</div>
+{{template "ui-bottom" .}}{{end}}
+
+{{define "node"}}{{if .N.Dir}}<li><details open><summary>{{.N.Name}}</summary>
+<ul class="tree">{{$p := .P}}{{range .N.Children}}{{template "node" (pair $p .)}}{{end}}</ul></details></li>
+{{else}}<li class="entry" data-path="{{.N.Path}}" data-find="{{.N.Find}}"><span class="name">{{.N.Name}}</span><span class="size num">{{.N.Size}}</span>
+{{if .P.Data.DAV}}<a class="btn btn-ghost" href="/library/play.m3u?path={{.N.Path}}" data-play="{{.N.Path}}" aria-label="{{.P.T "Play"}}" title="{{.P.T "Play"}}">{{template "ui-icon-play"}}</a>
+{{end}}<details class="menu" data-copymenu hidden><summary class="btn btn-ghost" aria-haspopup="menu" aria-label="{{.P.T "Copy"}}" title="{{.P.T "Copy"}}"><span data-icon>{{template "ui-icon-copy"}}</span><span data-done hidden>{{template "ui-icon-check"}}</span></summary>
+<ul class="menu-list">{{if .P.Data.DAV}}<li><button class="menu-item" type="button" data-copy-dav="{{.N.Path}}">{{.P.T "Stream link"}}</button></li>{{end}}
+<li><button class="menu-item" type="button" data-copy-link="{{.N.Path}}">{{.P.T "nzblnk link"}}</button></li></ul></details>
+<a class="btn btn-ghost" href="/library/rename?path={{.N.Path}}" aria-label="{{.P.T "Rename"}}" title="{{.P.T "Rename"}}">{{template "ui-icon-pencil"}}</a>
+<a class="btn btn-ghost" href="/library/remove?path={{.N.Path}}" aria-label="{{.P.T "Remove"}}" title="{{.P.T "Remove"}}">{{template "ui-icon-trash-2"}}</a></li>{{end}}{{end}}

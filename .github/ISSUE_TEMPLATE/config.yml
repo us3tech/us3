@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem / Sicherheitsproblem
+    url: https://github.com/us3tech/us3/security/policy
+    about: Report vulnerabilities privately, see SECURITY.md. / Schwachstellen bitte privat melden, siehe SECURITY.md.
