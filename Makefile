@@ -50,7 +50,7 @@ ICON_SIZES := 16 32 48 64 128 256 512 1024
 
 icons:
 	./build/rasterize.sh pmpwrk gfx/pmpwrk-icon.svg "$(ICON_SIZES)"
-	./build/rasterize.sh turbine internal/turbine/web/assets/static/icon.svg "$(ICON_SIZES)"
+	./build/rasterize.sh turbine build/desktop/turbine/app.svg "$(ICON_SIZES)"
 	$(GO) run ./build/release icons
 	cp build/desktop/pmpwrk/app-256.png cmd/pumpwerk/icons/app-256.png
 	cp build/desktop/turbine/app-256.png cmd/turbine/icons/app-256.png

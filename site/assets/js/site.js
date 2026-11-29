@@ -69,7 +69,7 @@ for (const list of document.querySelectorAll('[role=tablist]')) {
   select(initial, false);
 }
 
-// Copy buttons: the label switches to the translated word for two seconds.
+// Copy buttons: icon and label switch to "copied" for two seconds.
 const timers = new WeakMap();
 for (const b of document.querySelectorAll('button[data-copy]')) {
   b.addEventListener('click', async () => {
@@ -78,10 +78,16 @@ for (const b of document.querySelectorAll('button[data-copy]')) {
     } catch {
       return;
     }
-    if (b.dataset.label === undefined) b.dataset.label = b.textContent;
-    b.textContent = b.dataset.done || b.dataset.label;
+    if (b.dataset.label === undefined) b.dataset.label = b.getAttribute('aria-label');
+    b.classList.add('is-done');
+    b.setAttribute('aria-label', b.dataset.done || b.dataset.label);
+    b.title = b.getAttribute('aria-label');
     clearTimeout(timers.get(b));
-    timers.set(b, setTimeout(() => { b.textContent = b.dataset.label; }, 2000));
+    timers.set(b, setTimeout(() => {
+      b.classList.remove('is-done');
+      b.setAttribute('aria-label', b.dataset.label);
+      b.title = b.dataset.label;
+    }, 2000));
   });
 }
 

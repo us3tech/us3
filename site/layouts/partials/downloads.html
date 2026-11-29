@@ -84,7 +84,7 @@
 <span class="dl-brew-lead">{{ i18n "dl_brew_lead" }} <span>{{ i18n "dl_brew_note" }}</span></span>
 <div class="dl-brew-line">
 <code>brew trust --tap {{ site.Params.tap }} &amp;&amp; brew install --cask {{ site.Params.tap }}/turbine</code>
-<button type="button" class="dl-copy" data-copy="brew trust --tap {{ site.Params.tap }} &amp;&amp; brew install --cask {{ site.Params.tap }}/turbine" data-done="{{ i18n "dl_copied" }}">{{ i18n "dl_copy" }}</button>
+{{ partial "copy-button.html" (dict "cmd" (printf "brew trust --tap %s && brew install --cask %s/turbine" site.Params.tap site.Params.tap)) }}
 </div>
 </div>
 {{- end }}
@@ -94,7 +94,7 @@
 <span class="dl-brew-lead">{{ i18n "dl_docker_lead" }} <span>{{ i18n "dl_docker_note" }}</span></span>
 <div class="dl-brew-line">
 <code>{{ $cmd }}</code>
-<button type="button" class="dl-copy" data-copy="{{ $cmd }}" data-done="{{ i18n "dl_copied" }}">{{ i18n "dl_copy" }}</button>
+{{ partial "copy-button.html" (dict "cmd" $cmd) }}
 </div>
 </div>
 {{- end }}

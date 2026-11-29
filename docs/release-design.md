@@ -170,8 +170,11 @@ checks the source-folder and script fields against that.
 
 ## 4. Icons
 
-Sources exist: `gfx/pmpwrk-icon.svg` (app icon pmpwrk), the two
-`web/assets/static/icon.svg` (turbine's wheel and pmpwrk's mark), the tray
+Sources exist: `gfx/pmpwrk-icon.svg` (app icon pmpwrk),
+`build/desktop/turbine/app.svg` (app icon turbine: the website's coloured
+wheel on the 824 px tile of macOS's 1024 px grid; a bare mark without its
+own tile is shown shrunk onto a dark plate by macOS 26), the two
+`web/assets/static/icon.svg` (the marks for the web interfaces), the tray
 PNGs under `cmd/*/icons/`. As desktop-design.md §5 decided: **rasterized
 once and checked in** under `build/desktop/<tool>/` (PNG in 16–1024), and
 a small Go tool under `build/` writes `.icns` and `.ico` from those PNGs,

@@ -95,14 +95,14 @@ html{scroll-behavior:smooth}
 .dl-card-text strong{font-size:16px}
 .dl-file{font:400 13px var(--font-mono);overflow-wrap:anywhere}
 .dl-secondary{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
-.dl-secondary-text{flex:1 1 240px;min-width:0;font-size:14px;color:var(--text-2)}
+.dl-secondary-text{flex:1 1 100%;min-width:0;font-size:14px;color:var(--text-2)}
 .dl-secondary-text span,.dl-brew-lead span{color:var(--text-3)}
 .dl-zip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--border-strong);color:var(--text);font-size:14px;font-weight:500;text-decoration:none}
 .dl-brew{display:flex;flex-direction:column;gap:8px}
 .dl-brew-lead{font-size:14px;color:var(--text-2)}
 .dl-brew-line{display:flex;align-items:center;gap:10px;background:#0b0c0f;border:1px solid var(--line);border-radius:8px;padding:4px 4px 4px 14px}
-.dl-brew-line code{flex-grow:1;min-width:0;overflow-x:auto;white-space:nowrap;font:400 14px var(--font-mono);color:var(--text)}
-.dl-copy{min-height:40px;padding:0 14px;border-radius:6px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);font:500 13px var(--font-body);cursor:pointer}
+.dl-brew-line code{flex-grow:1;min-width:0;white-space:normal;overflow-wrap:anywhere;padding:6px 0;font:400 14px/1.5 var(--font-mono);color:var(--text)}
+.dl-copy{flex-shrink:0;width:40px;height:40px;padding:0;align-items:center;justify-content:center;border-radius:6px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);font:500 13px var(--font-body);cursor:pointer}
 .beta-tag{display:inline-block;margin-left:4px;padding:1px 8px;border-radius:999px;border:1px solid var(--border-strong);color:var(--text);font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;vertical-align:1px}
 .dl-note,.dl-help{margin:0;font-size:14px}
 .dl-note{color:var(--text-2)}
@@ -274,6 +274,9 @@ html.js .help-panel-title{display:none}
 .dl-buttons,.dl-copy{display:none}
 html.js .dl-buttons{display:flex}
 html.js .dl-copy{display:inline-flex}
+.dl-copy .ic-done,.dl-copy.is-done .ic-copy{display:none}
+.dl-copy.is-done .ic-done{display:block}
+.dl-copy.is-done{color:var(--accent)}
 [hidden]{display:none!important}
 .ch-hero{padding-top:64px;padding-bottom:40px;display:flex;flex-direction:column;gap:18px}
 .ch-title{font-weight:800;font-size:clamp(32px,4vw,46px);line-height:1.1;letter-spacing:-.02em}

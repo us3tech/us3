@@ -1,0 +1,6 @@
+{{- /* Copy button with Lucide's "copy" and "check" icons (ISC licence, lucide.dev), inlined.
+       The text lives in aria-label and title; site.js swaps the icon and the label for two seconds. */ -}}
+<button type="button" class="dl-copy" data-copy="{{ .cmd }}" data-done="{{ i18n "dl_copied" }}" aria-label="{{ i18n "dl_copy" }}" title="{{ i18n "dl_copy" }}">
+<svg class="ic-copy" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+<svg class="ic-done" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+</button>
