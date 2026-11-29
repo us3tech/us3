@@ -29,7 +29,8 @@
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsDir" Name="Programs">
         <Directory Id="INSTALLFOLDER" Name="turbine">
-          <Component Id="MainExe" Guid="*">
+          <!-- Component GUID: fixed, never change (a registry KeyPath cannot derive one). -->
+          <Component Id="MainExe" Guid="80B87749-D952-4D43-B408-1885AF575E9E">
             <File Id="AppExe" Name="turbine.exe" Source="$(var.Bin)" KeyPath="no" />
             <RegistryValue Root="HKCU" Key="Software\US3\turbine" Name="installed" Type="integer" Value="1" KeyPath="yes" />
             <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
