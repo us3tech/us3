@@ -171,7 +171,7 @@ func (r *Reader) ReadAhead(depth int) {
 func (r *Reader) prefetch(i int) {
 	last := r.NSeg() - 1
 	r.mu.Lock()
-	var want []int
+	ops := map[int]*fetchOp{}
 	for j := i + 1; j <= i+r.ahead && j <= last; j++ {
 		if _, ok := r.cache[j]; ok {
 			continue
@@ -179,20 +179,21 @@ func (r *Reader) prefetch(i int) {
 		if _, ok := r.inflight[j]; ok {
 			continue
 		}
-		want = append(want, j)
+		// Marked under the lock, before any goroutine runs: the next read
+		// may arrive first and must see the window as already on its way.
+		op := &fetchOp{done: make(chan struct{})}
+		r.inflight[j] = op
+		ops[j] = op
 	}
 	r.mu.Unlock()
-	// Two readers may still pick the same segment here; once() settles that.
-	for _, j := range want {
-		go r.pull(j)
+	// A prefetch never prefetches in turn, so one read pulls in one window
+	// rather than a chain. A failure is dropped: a guess that misses is not a
+	// gap, and must not count towards the run of consecutive losses that
+	// fill() tracks (Spec §8.1).
+	for j, op := range ops {
+		go r.run(j, op)
 	}
 }
-
-// pull fetches a segment into the cache ahead of time. It never prefetches
-// in turn, so one read pulls in one window rather than a chain. A failure is
-// dropped: a guess that misses is not a gap, and must not count towards the
-// run of consecutive losses that fill() tracks (Spec §8.1).
-func (r *Reader) pull(i int) { r.once(i) }
 
 // once fetches segment i, or joins the fetch already running for it, and
 // caches the result. Sharing one fetch is what keeps a read from asking for
@@ -211,9 +212,13 @@ func (r *Reader) once(i int) ([]byte, error) {
 	op := &fetchOp{done: make(chan struct{})}
 	r.inflight[i] = op
 	r.mu.Unlock()
+	return r.run(i, op)
+}
 
-	// Fetched outside the lock: two ranges of the same film should be able
-	// to wait on the network at the same time.
+// run performs the fetch registered as op in r.inflight, then caches it.
+// Fetched outside the lock: two ranges of the same film should be able to
+// wait on the network at the same time.
+func (r *Reader) run(i int, op *fetchOp) ([]byte, error) {
 	op.s, op.err = r.fetch(i)
 
 	r.mu.Lock()

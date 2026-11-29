@@ -775,6 +775,34 @@ func TestFailedPrefetchFillsNothing(t *testing.T) {
 // goroutines per read — for one segment of 32 KB reads that is a hundred,
 // all of which find the segment already there. Only what is genuinely
 // missing may be started.
+// The window has to be marked in flight before prefetch returns: if the
+// goroutines registered themselves, a read arriving before they are
+// scheduled would start the same window again (seen on a slow CI runner).
+func TestPrefetchMarksTheWindowInFlightBeforeReturning(t *testing.T) {
+	const blockLen, depth = 384_000, 8
+	plain := deterministic(6_000_000, 31) // 16 segments: the window fits behind segment 0
+	segs := segmentsOf(build(t, plain, "mkv"), blockLen)
+	l, err := NewLayout(testPassword, testSalt, int64(len(plain)), "mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	defer close(release)
+	r := NewReader(l, blockLen, func(i int) ([]byte, error) {
+		<-release
+		return segs[i], nil
+	})
+	r.ReadAhead(depth)
+
+	r.prefetch(0)
+	r.mu.Lock()
+	got := len(r.inflight)
+	r.mu.Unlock()
+	if got != depth {
+		t.Errorf("%d segments in flight right after prefetch, want %d", got, depth)
+	}
+}
+
 func TestReadAheadStartsNothingForSegmentsAlreadyInFlight(t *testing.T) {
 	const (
 		n        = 3_000_000
