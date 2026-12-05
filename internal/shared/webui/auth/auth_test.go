@@ -319,3 +319,20 @@ func TestHomeHostRefusesAPublicNameUntilAPasswordIsSet(t *testing.T) {
 		t.Errorf("a public name with a password: %d, want it through", c)
 	}
 }
+
+// Config.TrustAnyName drops the home-name check for an app that runs where
+// the owner trusts the network (the DSM package); a password still guards.
+func TestTrustAnyNameAdmitsEveryName(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	refuse := func(w http.ResponseWriter, r *http.Request) { http.Error(w, "refused", http.StatusMisdirectedRequest) }
+	c := testConfig()
+	c.TrustAnyName = true
+	a := newAuth(t, c, "")
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Host = "nas.example.com"
+	w := httptest.NewRecorder()
+	a.HomeHost(next, refuse).ServeHTTP(w, r)
+	if w.Code != http.StatusNoContent {
+		t.Errorf("a public name with TrustAnyName: %d, want it through", w.Code)
+	}
+}

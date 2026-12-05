@@ -1,0 +1,109 @@
+#!/bin/sh
+# Spec: docs/synology-package-design.md §5.1, §5.2.
+# US3_SHARE_DIR, US3_MOUNTS, US3_PROC, US3_START_WAIT and US3_STOP_WAIT
+# exist for the tests in build/release; DSM sets none of them.
+share="${US3_SHARE_DIR:-/var/packages/turbine/shares/US3}"
+mounts="${US3_MOUNTS:-/proc/mounts}"
+proc="${US3_PROC:-/proc}"
+pid_file="$SYNOPKG_PKGVAR/turbine.pid"
+settings="$SYNOPKG_PKGVAR/settings"
+out="$SYNOPKG_PKGVAR/turbine.out"
+cfg="$SYNOPKG_PKGDEST/ui/config"
+
+# A pid file from before a reboot may name another process by now; where
+# /proc knows the pid, its command line must name a turbine binary.
+running() {
+	[ -s "$pid_file" ] || return 1
+	pid=$(cat "$pid_file")
+	kill -0 "$pid" 2>/dev/null || return 1
+	[ -r "$proc/$pid/cmdline" ] || return 0
+	tr '\000' ' ' <"$proc/$pid/cmdline" | grep -q 'turbine-'
+}
+
+# The tile's port follows the settings: an upgrade puts the template back,
+# and the port may have changed in the interface. DSM reads the file on
+# every click (spike §7.1, 5).
+write_config() {
+	port=$(sed -n 's/^[[:space:]]*Port[[:space:]]*=[[:space:]]*\([0-9][0-9]*\)[[:space:]]*$/\1/p' "$settings" 2>/dev/null | tail -n 1)
+	[ -n "$port" ] || port=8765
+	if [ -f "$cfg" ] && sed "s|\"port\": *\"[^\"]*\"|\"port\": \"$port\"|" "$cfg" >"$cfg.new" 2>/dev/null && [ -s "$cfg.new" ]; then
+		mv "$cfg.new" "$cfg"
+	else
+		rm -f "$cfg.new"
+		echo "turbine: could not put the port into $cfg; the tile opens turbine on the port it names." >>"$out"
+	fi
+}
+
+# A turbine killed while mounted leaves a dead FUSE mount behind; the kernel
+# lists it under the share's real path, not the /var/packages link.
+unmount_library() {
+	real=$(cd "$share" 2>/dev/null && pwd -P) || real="$share"
+	for lib in "$real/library" "$share/library"; do
+		if [ -r "$mounts" ] && awk -v d="$lib" '$2 == d { found = 1 } END { exit !found }' "$mounts"; then
+			fusermount -uz "$lib" 2>/dev/null || fusermount3 -uz "$lib" 2>/dev/null
+			return 0
+		fi
+	done
+	return 0
+}
+
+case "$1" in
+start)
+	running && exit 0
+	case "$(uname -m)" in
+	x86_64) arch=amd64 ;;
+	aarch64) arch=arm64 ;;
+	*)
+		echo "turbine runs on x86_64 and ARMv8 (aarch64) only; this NAS reports $(uname -m)." >>"$out"
+		exit 1
+		;;
+	esac
+	write_config
+	mkdir -p "$share/library" 2>/dev/null
+	# Package Center gets only what this start printed, not an older run's.
+	size=$(wc -c <"$out" 2>/dev/null | tr -d ' ')
+	[ -n "$size" ] || size=0
+	# turbine writes its own log to $US3_CONFIG_DIR/turbine.log once it is
+	# up; what it prints before that, or as a crash, goes to turbine.out.
+	# The subshell leaves turbine to init, which reaps it at once: a dead
+	# child of this script would linger as a zombie and pass kill -0.
+	# US3_TRUST_ANY_NAME: owners open DSM by a domain of their own, which
+	# turbine refuses without a password; the package trusts the home
+	# network instead (§5.2).
+	(
+		US3_CONFIG_DIR="$SYNOPKG_PKGVAR" US3_TRUST_ANY_NAME=1 \
+			"$SYNOPKG_PKGDEST/bin/turbine-$arch" serve -no-browser -no-tray \
+			</dev/null >>"$out" 2>&1 &
+		echo $! >"$pid_file"
+	)
+	sleep "${US3_START_WAIT:-2}"
+	if ! running; then
+		rm -f "$pid_file"
+		[ -n "$SYNOPKG_TEMP_LOGFILE" ] && tail -c +$((size + 1)) "$out" | tail -n 1 >>"$SYNOPKG_TEMP_LOGFILE"
+		exit 1
+	fi
+	exit 0
+	;;
+stop)
+	if running; then
+		pid=$(cat "$pid_file")
+		kill -TERM "$pid" 2>/dev/null
+		i=0
+		while kill -0 "$pid" 2>/dev/null && [ $i -lt "${US3_STOP_WAIT:-10}" ]; do
+			sleep 1
+			i=$((i + 1))
+		done
+		kill -KILL "$pid" 2>/dev/null
+	fi
+	unmount_library
+	rm -f "$pid_file"
+	exit 0
+	;;
+status)
+	running && exit 0
+	exit 3
+	;;
+*)
+	exit 1
+	;;
+esac

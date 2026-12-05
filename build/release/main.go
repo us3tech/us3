@@ -26,7 +26,7 @@ func main() {
 		ver := fs.String("version", "", "version to build, e.g. v0.1.0 (required)")
 		out := fs.String("out", "dist", "output directory")
 		date := fs.String("date", time.Now().UTC().Format("2006-01-02"), "release date for release.json")
-		only := fs.String("only", "", "limit to platforms: windows, macos, linux (comma-separated)")
+		only := fs.String("only", "", "limit to platforms: windows, macos, linux, synology (comma-separated)")
 		fs.Parse(args)
 		platforms, perr := parseOnly(*only)
 		if perr != nil {
@@ -34,7 +34,7 @@ func main() {
 			os.Exit(2)
 		}
 		if *ver == "" {
-			fmt.Fprintln(os.Stderr, "usage: release icons | release manifest -dir <dir> -version <v> [-date YYYY-MM-DD] | release -version <v> [-out dist] [-date YYYY-MM-DD] [-only windows,macos,linux]")
+			fmt.Fprintln(os.Stderr, "usage: release icons | release manifest -dir <dir> -version <v> [-date YYYY-MM-DD] | release -version <v> [-out dist] [-date YYYY-MM-DD] [-only windows,macos,linux,synology]")
 			os.Exit(2)
 		}
 		err = run(".", *out, *ver, *date, platforms)

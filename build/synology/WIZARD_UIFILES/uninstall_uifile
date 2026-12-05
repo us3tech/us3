@@ -1,0 +1,18 @@
+[
+  {
+    "step_title": "Keep turbine's settings?",
+    "items": [
+      {
+        "type": "multiselect",
+        "desc": "The library folder in the shared folder US3 always stays.",
+        "subitems": [
+          {
+            "key": "pkgwizard_keep_settings",
+            "desc": "Keep turbine's settings, library list and news-server login for a later reinstall",
+            "defaultValue": true
+          }
+        ]
+      }
+    ]
+  }
+]

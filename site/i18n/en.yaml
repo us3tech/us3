@@ -100,6 +100,8 @@
   translation: "ARM 64 Bit"
 - id: dl_arch_apple
   translation: "Apple Silicon"
+- id: dl_arch_all
+  translation: "Intel/AMD and ARM\u00a0(64-\u2060bit)"
 - id: dl_zip_lead
   translation: "As a ZIP to unpack:"
 - id: dl_zip_note
@@ -114,8 +116,12 @@
   translation: "Copy"
 - id: dl_copied
   translation: "Copied"
+- id: dl_dsm_lead
+  translation: "As a package source:"
+- id: dl_dsm_note
+  translation: "Add it in DSM under Package Center › Settings › Package Sources, then updates arrive by themselves."
 - id: dl_synology
-  translation: "From DSM 7.0. Which processor your Synology has is listed under Control Panel › Info Center. After that your library appears as a shared folder your media server can read directly."
+  translation: "From DSM 7.0. After that your library appears as a shared folder your media server can read directly."
 - id: dl_help_lead
   translation: "Help with installing?"
 - id: dl_help_link
@@ -267,25 +273,21 @@
 - id: help_macos_4_body
   translation: "Done. From now on every US3 link opens the video directly in turbine."
 - id: help_synology_1_title
-  translation: "Choose the right package"
+  translation: "Add the package source or download the SPK file"
 - id: help_synology_1_body
-  translation: "Control Panel › Info Center shows the processor. Intel or AMD: <code>x86_64</code>. Realtek: <code>armv8</code>. Older models with 32-bit ARM are not supported."
+  translation: "In Package Center open Settings › Package Sources, click “Add” and enter <code>{{ .Source }}</code>. Updates then arrive by themselves. Or download the SPK file and select it in Package Center under “Manual Install”."
 - id: help_synology_2_title
-  translation: "Package Center › Manual Install"
+  translation: "Install"
 - id: help_synology_2_body
-  translation: "Select the SPK file. DSM points out that the package does not come from Synology. Confirm, continue."
+  translation: "DSM points out that the package does not come from Synology. Confirm, continue."
 - id: help_synology_3_title
   translation: "Open turbine from the main menu"
 - id: help_synology_3_body
-  translation: "Enter your news server as on a computer. Your library then lives in {{ .Folder }}."
-- id: help_syn_folder
-  translation: "the shared folder turbine creates"
+  translation: "If turbine is missing from the DSM main menu, reload the DSM page once. Open turbine from the main menu and enter your news server, as on a computer. A password for the interface is optional; you can set one in the settings."
 - id: help_synology_4_title
   translation: "Add the folder in your media server"
 - id: help_synology_4_body
-  translation: "Create it as a library, done. New links land there by themselves."
-- id: help_syn_soon
-  translation: "The Synology package is coming soon."
+  translation: "Add the folder <code>US3/library</code> as a library, done. New links land there by themselves."
 - id: help_sum_title
   translation: "Check the download"
 - id: help_sum_lead

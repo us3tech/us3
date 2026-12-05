@@ -300,7 +300,7 @@ emptied as things ship.
 | Windows | MSI for x64 and for ARM64, side by side | ZIP x64, ZIP ARM64 ("turbine.exe ohne Installation, zum Beispiel für den USB-Stick") | |
 | macOS | DMG, Apple Silicon only | Homebrew: `brew trust --tap us3tech/tap && brew install --cask us3tech/tap/turbine` with a copy button, "Updates dann mit brew upgrade" | no Intel build |
 | Linux | `.deb` and `.rpm`, each for amd64 and arm64, side by side | `.tar.gz` per architecture ("Ohne Paket: .tar.gz zum Entpacken"), then the Docker line: `docker pull ghcr.io/us3tech/<tool>:<tag>` with a copy button | tag `beta` for versions containing `-`, else `latest`; the panel needs a Linux file in the release, the Docker line shows only with it |
-| Synology | SPK x86_64 ("Intel / AMD") and armv8 ("ARM 64 Bit") | — | "Ab DSM 7.0", where to find the CPU model |
+| Synology | one `noarch` SPK ("Intel/AMD und ARM (64 Bit)") | the package source `https://us3.tech/dsm/` with a copy button, "In DSM unter Paket-Zentrum › Einstellungen › Paketquellen eintragen, dann kommen Updates von selbst." | "Ab DSM 7.0"; no processor hint, the package runs on both (docs/synology-package-design.md §5.1, §5.4) |
 
 The platform buttons carry the platform's glyph (Linux: the Tux mark of Simple Icons, CC0) and name (Synology:
 its wordmark alone). A click opens that platform's panel inside the tile,
@@ -324,9 +324,9 @@ file that is not there. The rules, per platform:
 - **macOS shows arm64 only.** The owner dropped Intel Macs; `make release`
   stops building `macos-amd64` as part of this work, and the site ignores
   such a file if one turns up.
-- **A platform with no file has no button.** Today that means Windows and
-  macOS (ZIPs) on the start page and Synology absent; the help page keeps
-  all three tabs, Synology's saying "coming soon".
+- **A platform with no file has no button.** The help page keeps every
+  tab regardless; Synology's four steps name the package source and the
+  manual install.
 - **No release at all** (before the first one, or the data missing): the
   turbine tile and the pmpwrk page show a centred "coming soon" card
   ("Demnächst hier verfügbar" under the top row of the S mark whose dots

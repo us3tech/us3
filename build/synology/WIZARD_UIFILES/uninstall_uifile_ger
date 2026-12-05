@@ -1,0 +1,18 @@
+[
+  {
+    "step_title": "Einstellungen von turbine behalten?",
+    "items": [
+      {
+        "type": "multiselect",
+        "desc": "Der Bibliotheksordner im freigegebenen Ordner US3 bleibt immer erhalten.",
+        "subitems": [
+          {
+            "key": "pkgwizard_keep_settings",
+            "desc": "Einstellungen, Bibliotheksliste und Anmeldung am Newsserver von turbine für eine spätere Neuinstallation behalten",
+            "defaultValue": true
+          }
+        ]
+      }
+    ]
+  }
+]

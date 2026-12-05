@@ -18,8 +18,9 @@ jobs:
         with:
           go-version-file: go.mod
       # The tag v0.1.0 becomes version 0.1.0; the site builds download URLs from it.
-      # Also builds the Windows ZIPs, which need no Windows tooling.
-      - run: go run ./build/release -version "${GITHUB_REF_NAME#v}" -out dist -only linux,windows
+      # Also builds the Windows ZIPs and the Synology package, which need no Windows or DSM tooling.
+      # synology is named so that a version DSM cannot express fails the run instead of skipping the .spk.
+      - run: go run ./build/release -version "${GITHUB_REF_NAME#v}" -out dist -only linux,windows,synology
       # Each job's release.json is partial; publish writes the real one.
       - uses: actions/upload-artifact@v4
         with:

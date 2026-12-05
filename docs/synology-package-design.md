@@ -22,8 +22,7 @@ the film shows up in the media server's library.
   from a PC's browser to the NAS (later, owner's decision "jetzt a, b
   später"); signing by Synology.
 - **Anti-goals:** a package that runs as root; a password that ends up in
-  DSM's install logs; a web interface open to the whole LAN without a
-  password.
+  DSM's install logs; a package meant to be reached from the internet.
 
 ## 3. Decisions
 
@@ -52,24 +51,49 @@ the film shows up in the media server's library.
 
 ### 5.1 Layout
 
-`turbine-<ver>-synology-<amd64|arm64>.spk`, built by `build/release`
+`turbine-<ver>-synology-noarch.spk`, built by `build/release`
 (`-only synology`) and attached to the release like the other packages.
+One package carries both binaries: a static package source answers every
+NAS with the same file and cannot pick one by architecture (§7.1, 2), so
+the package checks the machine itself (decision of 2026-12-05).
 
 - `INFO`: `package="turbine"`, `version` (pre-release suffix mapped to
-  DSM's `<x.y.z>-<build>` form), `arch="x86_64"` or `"armv8"`,
-  `os_min_ver="7.0-40000"`, `displayname`, `description`,
-  `maintainer="The US3 Authors"`, `dsmuidir="ui"`, `thirdparty="yes"`.
-- `package.tgz`: `bin/turbine` (the static Linux binary).
+  DSM's `<x.y.z>-<build>` form: `beta.N` → `1000+N`, `rc.N` → `5000+N`,
+  stable → `9000`; any other pre-release is refused), `arch="noarch"`,
+  `os_min_ver="7.0-40000"`, `displayname`, `description` and
+  `description_ger`, `maintainer="The US3 Authors"`, `dsmuidir="ui"`,
+  `dsmappname="turbine"`, `thirdparty="yes"`, `startable="yes"`,
+  `ctl_stop="yes"`.
+- `package.tgz`: `bin/turbine-amd64` and `bin/turbine-arm64` (the static
+  Linux binaries), `ui/`, `app/turbine.sc`.
 - `conf/privilege`: `run-as: package` (its own user `turbine`, no root).
 - `conf/resource`: `port-config` for 8765 and `data-share` for the
   library share (§5.3).
-- `scripts/start-stop-status`: start runs `turbine serve -no-browser
-  -no-tray` with `US3_CONFIG_DIR=/var/packages/turbine/var` in the
-  background and writes a PID file; stop sends SIGTERM (turbine unmounts on
-  stop, `docs/fuse-design.md` §4); status checks the PID.
+- `scripts/preinst`: refuses any machine but `x86_64` and `aarch64`, with a
+  line in Package Center's install log.
+- `scripts/start-stop-status`: start writes the port from `settings` into
+  `ui/config`, picks the binary by `uname -m` and runs
+  `turbine serve -no-browser -no-tray` with
+  `US3_CONFIG_DIR=/var/packages/turbine/var` and `US3_TRUST_ANY_NAME=1`
+  (§5.2) in the background and writes a PID file; turbine logs to `turbine.log` in that
+  folder, anything printed outside its log goes to `turbine.out`. If the
+  process is gone two seconds later, start fails and hands the last line of
+  `turbine.out` to Package Center. Stop sends SIGTERM, waits up to 10 s
+  (turbine unmounts on stop, `docs/fuse-design.md` §4), then SIGKILL, and
+  lazily unmounts `<share>/library` if a killed process left the mount
+  behind; status checks the PID and that it still names a turbine binary.
 - `scripts/postinst`: writes the first `settings` with `Mount = <share>/library`
   if none exists. An update never overwrites existing settings.
+- Uninstalling asks, in DSM's uninstall wizard, whether to keep turbine's
+  settings, library list and news-server login for a later reinstall
+  (default yes). DSM itself keeps the package's var folder across an
+  uninstall (measured on DSM 7.4, 2026-12-05), so a checked box needs
+  nothing and a reinstall finds everything as it was. An unchecked box
+  makes `preuninst` empty the var folder. An upgrade never deletes. The
+  shared folder `US3` and the films in it stay either way.
 - `ui/config` + icons: the tile, using `build/desktop/turbine/nas-*.png`.
+- The archives are written in Go: sorted entries, a fixed time, owner 0,
+  no extended-attribute records (§7.1, build note).
 
 ### 5.2 First start and password
 
@@ -79,22 +103,31 @@ NAS. turbine refuses such a name while no password is set (DNS-rebinding
 guard, `docs/web-design.md` §6.1), so the tile alone would be refused
 (spike §7.1, 3).
 
-The way in is a key in the tile (spike §7.1, 5):
+**No secret can carry the tile past that guard.** A key in the tile's URL
+worked (spike §7.1, 5), but DSM serves every package's `ui/config` to
+anyone on the LAN without a login, at
+`http://<nas>:5000/webman/3rdparty/<package>/config`, measured on the
+owner's NAS on 2026-12-05 even with the file at mode 600 and owned by the
+package user. DSM's own host names (its certificates) are not readable to
+the package user either, so the package cannot learn the owner's domain
+and add it to the home names.
 
-- `postinst` creates a random 128-bit key once, stores it in
-  `/var/packages/turbine/var/tilekey` (mode 0600) and writes
-  `"url": "/?key=<key>"` with `allUsers: false` into `ui/config`. An upgrade
-  keeps the key. Only DSM administrators see the tile.
-- turbine, started with the key file (an environment variable the start
-  script sets), lets a request carrying the right key through the
-  home-name guard under any name, and answers it with a session cookie
-  and a redirect to the same path without the key, so the key does not
-  stay in the address bar or the history.
-- While no password is set, such a session sees one page only: set the
-  interface password. After that the password is the protection, as
-  everywhere else; the key keeps working as a way in from the tile.
-- A page on another site, rebinding its name to the NAS, does not know the
-  key; the guard stays in force for it.
+**So the package trusts the home network** (owner's decision, 2026-12-05:
+"Heimnetz ist vertrauenswürdig"). The start script sets
+`US3_TRUST_ANY_NAME=1`, and turbine then answers every host name without a
+password, the owner's domain included. A password stays an optional
+setting, as on the desktop; once set, it guards every name as usual. The
+tile is the template as shipped, `"url": "/"` with `allUsers: false`; only
+its port follows the settings.
+
+**The remaining risk** is DNS rebinding while no password is set: a page
+on another site that a browser in the home network opens can point a name
+of its own at the NAS and use turbine as that browser could (see the
+library, add links, change settings). The cross-origin check does not see
+it (`docs/web-design.md` §6.1). Setting a password closes it.
+
+The package is meant for the home network. It must not be exposed to the
+internet: neither turbine's port nor DSM itself.
 
 DSM's own login cannot be reused (spike §7.1, 4). The password is entered
 in the browser, never in Package Center.
@@ -127,12 +160,12 @@ unsigned package from such a source, is the second question of the spike.
 
 ## 6. Website and help
 
-- Download panel "Synology" with the two `.spk` cards (already designed,
+- Download panel "Synology" with the `.spk` card (already designed,
   `docs/website-design.md` §7) and the package source URL with a copy button.
 - Help tab "Synology" in four steps: add the package source (or download
   the `.spk` and use "Manual install"), install, open turbine from the main
-  menu and set the password and news server, add the `US3/library` folder
-  to the media server's library.
+  menu and enter the news server (a password is optional, in the
+  settings), add the `US3/library` folder to the media server's library.
 - `upcoming.yaml` loses its last item.
 
 ## 7. Spike before planning
@@ -189,7 +222,9 @@ Package Center; checking the share, the ACL and the mount runs over SSH.
    the tile delivered the key under the owner's domain. A key rewritten on
    restart was delivered five seconds later: DSM reads the file on every
    click, no reload needed. DSM's own apps open the same way, with an
-   authentication parameter in the URL.
+   authentication parameter in the URL. But the key is no secret: DSM
+   serves `ui/config` to anyone without a login, whatever its mode (§5.2),
+   so the package does not use it.
 
 A changed feed reached Package Center only after the source was removed and
 added again; on its own DSM re-read it after about two hours. Releases
@@ -201,6 +236,4 @@ xattrs that DSM's tar warns about; `build/release` writes the archive in Go.
 ## 8. Left to the builder
 
 The exact `INFO` version mapping for pre-releases, the JSON field names of
-the package source (from the spike), the wording of the help steps, and
-whether the password prompt is a page of its own or a state of the
-settings page.
+the package source (from the spike) and the wording of the help steps.

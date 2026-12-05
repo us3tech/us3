@@ -105,7 +105,27 @@ func run(root, out, version, date string, only []string) error {
 			return err
 		}
 	}
+	if err := synologyStep(only, ver, func() error { return buildSynology(root, out, work, version) }); err != nil {
+		return err
+	}
 	return writeManifest(out, ver, date)
+}
+
+// synologyStep runs build when the package is wanted. A build from an
+// untagged tree has no DSM version, so a run without -only skips the
+// package then; every other failure fails the run.
+func synologyStep(only []string, ver string, build func() error) error {
+	if !wants(only, "synology") {
+		return nil
+	}
+	if _, err := dsmVersion(ver); err != nil {
+		if len(only) > 0 {
+			return err
+		}
+		fmt.Println("note: no Synology package:", err)
+		return nil
+	}
+	return build()
 }
 
 // goCommand is the Makefile's $(GO), passed as GO, so a release builds

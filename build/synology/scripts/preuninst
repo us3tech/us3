@@ -1,0 +1,18 @@
+#!/bin/sh
+# Spec: docs/synology-package-design.md §5.1. DSM keeps $SYNOPKG_PKGVAR
+# across an uninstall (measured on DSM 7.4), so with the wizard's box
+# checked (WIZARD_UIFILES/uninstall_uifile) there is nothing to do. With it
+# unchecked, a real uninstall empties the folder: settings (port, password
+# hash, mount, language), access (the news-server login), library (the
+# films) and turbine's instance, logs and pid file. DSM runs this for an
+# upgrade too, which never deletes. The US3 share and the films in it stay.
+[ "$SYNOPKG_PKG_STATUS" = "UNINSTALL" ] || exit 0
+# DSM exports the wizard's box; anything but an explicit "false" keeps.
+# shellcheck disable=SC2154
+[ "$pkgwizard_keep_settings" = "false" ] || exit 0
+case "$SYNOPKG_PKGVAR" in
+"" | /) exit 0 ;;
+esac
+[ -d "$SYNOPKG_PKGVAR" ] || exit 0
+rm -rf "${SYNOPKG_PKGVAR:?}"/* "${SYNOPKG_PKGVAR:?}"/.[!.]* "${SYNOPKG_PKGVAR:?}"/..?*
+exit 0

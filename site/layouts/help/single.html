@@ -3,12 +3,10 @@
 {{ $rel := partial "release.html" . }}
 {{ $tag := "latest" }}
 {{ with $rel }}{{ if strings.Contains .version "-" }}{{ $tag = "beta" }}{{ end }}{{ end }}
-{{ $ctx := dict "Tap" site.Params.tap "Folder" (i18n "help_syn_folder") "Product" "turbine" "Image" (printf "ghcr.io/us3tech/turbine:%s" $tag) }}
+{{ $ctx := dict "Tap" site.Params.tap "Source" ("dsm/" | absURL) "Product" "turbine" "Image" (printf "ghcr.io/us3tech/turbine:%s" $tag) }}
 {{ $names := dict "windows" "Windows" "macos" "macOS" "linux" "Linux" "docker" "Docker" "synology" "Synology" }}
-{{ $soon := true }}
 {{ $hasDmg := false }}
 {{ with $rel }}{{ range .files }}{{ if and (eq .product "turbine") (eq .platform "macos") (eq .kind "dmg") }}{{ $hasDmg = true }}{{ end }}{{ end }}{{ end }}
-{{ with $rel }}{{ range .files }}{{ if and (eq .product "turbine") (eq .platform "synology") }}{{ $soon = false }}{{ end }}{{ end }}{{ end }}
 <div class="pattern">
 <section class="wrap help-hero">
 <p class="help-crumb"><a href="{{ "/#turbine" | relLangURL }}">turbine</a> › {{ i18n "help_crumb" }}</p>
@@ -30,9 +28,6 @@
 {{- range $p := slice "windows" "macos" "linux" "docker" "synology" }}
 <div class="help-panel" role="tabpanel" id="{{ $p }}" aria-labelledby="tab-{{ $p }}">
 <h2 class="help-panel-title">{{ index $names $p }}</h2>
-{{- if and (eq $p "synology") $soon }}
-<p class="help-soon">{{ i18n "help_syn_soon" }}</p>
-{{- end }}
 <ol class="help-steps">
 {{- range seq 4 }}
 <li><span class="help-no{{ if eq . 4 }} help-no-last{{ end }}">{{ . }}</span><div><strong>{{ i18n (printf "help_%s_%d_title" $p .) }}</strong>

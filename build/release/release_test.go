@@ -114,7 +114,7 @@ func TestWriteManifest(t *testing.T) {
 	}
 	f := m.Files[0]
 	want := manifestFile{"turbine", "windows", "amd64", "zip", "turbine-0.1.0-windows-amd64.zip", 3,
-		"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}
+		"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "900150983cd24fb0d6963f7d28e17f72", ""}
 	if f != want {
 		t.Errorf("file = %+v, want %+v", f, want)
 	}
@@ -125,6 +125,44 @@ func TestWriteManifest(t *testing.T) {
 	again, _ := os.ReadFile(filepath.Join(dir, "release.json"))
 	if string(again) != string(raw) {
 		t.Error("manifest not reproducible")
+	}
+}
+
+// The package source shows the DSM form of the version; the site reads it
+// from release.json instead of mapping the version itself.
+func TestWriteManifestDSMVersion(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"turbine-0.2.0-beta.3-synology-noarch.spk", "turbine-0.2.0-beta.3-linux-amd64.deb"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writeManifest(dir, "0.2.0-beta.3", "2026-12-01"); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "release.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		Files []map[string]any `json:"files"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]any{}
+	for _, f := range m.Files {
+		got[f["kind"].(string)] = f["dsm_version"]
+	}
+	if got["spk"] != "0.2.0-1003" {
+		t.Errorf("spk dsm_version = %v, want 0.2.0-1003", got["spk"])
+	}
+	if v, ok := got["deb"]; v != nil || !ok {
+		t.Errorf("deb carries dsm_version %v", v)
+	}
+	// A package whose version DSM cannot express must not reach the source.
+	if err := writeManifest(dir, "0.2.0-alpha.1", "2026-12-01"); err == nil {
+		t.Error("manifest written for a version without a DSM form")
 	}
 }
 

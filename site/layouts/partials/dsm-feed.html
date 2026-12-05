@@ -1,0 +1,36 @@
+{{- /* DSM package source (docs/synology-package-design.md §5.4, §7.1): the turbine .spk of the release the site shows,
+       or no package. Package Center checks the download against md5; beta stays false and the version carries the
+       pre-release, since a feed with "beta": true showed nothing in the spike. */ -}}
+{{- $data := partial "release-data.html" . -}}
+{{- $packages := slice -}}
+{{- if and (reflect.IsMap $data) (eq (printf "%T" $data.version) "string") $data.version -}}
+  {{- range $data.files -}}
+    {{- if and (reflect.IsMap .) (eq .product "turbine") (eq .platform "synology") (eq .arch "noarch") (eq .kind "spk")
+               (eq (printf "%T" .name) "string") .name (eq (printf "%T" .dsm_version) "string") .dsm_version
+               (eq (printf "%T" .md5) "string") .md5 (eq (printf "%T" .sha256) "string") .sha256
+               (eq (printf "%T" .size) "float64") (gt .size 0.0) -}}
+      {{- $icon := absURL "dsm/turbine-256.png" -}}
+      {{- $packages = $packages | append (dict
+        "package" "turbine"
+        "version" .dsm_version
+        "dname" "turbine"
+        "desc" "Streams and downloads from Usenet and serves the library as a shared folder your media server reads."
+        "maintainer" "The US3 Authors"
+        "distributor" "The US3 Authors"
+        "thumbnail" (slice $icon)
+        "thumbnail_retina" (slice $icon)
+        "link" (printf "https://github.com/%s/releases/download/v%s/%s" site.Params.repo $data.version .name)
+        "md5" .md5
+        "sha256" .sha256
+        "size" (int .size)
+        "qinst" true
+        "qstart" true
+        "qupgrade" true
+        "start" true
+        "thirdparty" true
+        "beta" false
+        "changelog" (printf "turbine %s. What changed: %s" $data.version (absURL "changes/"))) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- dict "packages" (first 1 $packages) | jsonify -}}

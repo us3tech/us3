@@ -58,7 +58,7 @@
 <div class="dl-cards">
 {{- range .primary }}
 {{- $label := "dl_arch_intel" }}
-{{- if eq $p "macos" }}{{ $label = "dl_arch_apple" }}{{ else if eq .arch "arm64" }}{{ $label = "dl_arch_arm" }}{{ else if eq $p "windows" }}{{ $label = "dl_arch_x64" }}{{ end }}
+{{- if eq $p "macos" }}{{ $label = "dl_arch_apple" }}{{ else if eq $p "synology" }}{{ $label = "dl_arch_all" }}{{ else if eq .arch "arm64" }}{{ $label = "dl_arch_arm" }}{{ else if eq $p "windows" }}{{ $label = "dl_arch_x64" }}{{ end }}
 <a class="dl-card" href="{{ $base }}{{ .name }}">
 <span class="dl-card-text"><strong>{{ i18n $label }}{{ if eq $p "linux" }} · .{{ .kind }}{{ end }}</strong><span class="dl-file">{{ .name }}</span></span>
 {{ $arrow }}
@@ -99,6 +99,14 @@
 </div>
 {{- end }}
 {{- if eq $p "synology" }}
+{{- $source := "dsm/" | absURL }}
+<div class="dl-brew">
+<span class="dl-brew-lead">{{ i18n "dl_dsm_lead" }} <span>{{ i18n "dl_dsm_note" }}</span></span>
+<div class="dl-brew-line">
+<code>{{ strings.TrimSuffix "dsm/" $source }}<wbr>dsm/</code>
+{{ partial "copy-button.html" (dict "cmd" $source) }}
+</div>
+</div>
 <p class="dl-note">{{ i18n "dl_synology" }}</p>
 {{- end }}
 <p class="dl-help">{{ i18n "dl_help_lead" }} <a href="{{ i18n "path_help" | relLangURL }}#{{ $p }}">{{ i18n "dl_help_link" }}</a>.</p>

@@ -363,8 +363,7 @@ func TestFullSet(t *testing.T) {
 		relFile{"turbine", "windows", "amd64", "zip", "turbine-0.1.0-windows-amd64.zip"},
 		relFile{"turbine", "windows", "arm64", "zip", "turbine-0.1.0-windows-arm64.zip"},
 		relFile{"turbine", "macos", "arm64", "dmg", "turbine-0.1.0.dmg"},
-		relFile{"turbine", "synology", "amd64", "spk", "turbine-0.1.0-x86_64.spk"},
-		relFile{"turbine", "synology", "arm64", "spk", "turbine-0.1.0-armv8.spk"},
+		relFile{"turbine", "synology", "noarch", "spk", "turbine-0.1.0-synology-noarch.spk"},
 	))
 	page := readPage(t, pub, "index.html")
 	win := panel(t, page, "turbine", "windows")
@@ -388,10 +387,34 @@ func TestFullSet(t *testing.T) {
 		t.Error("macos dmg or brew line missing")
 	}
 	syn := panel(t, page, "turbine", "synology")
-	for _, s := range []string{"x86_64.spk", "armv8.spk", "Intel / AMD", "ARM 64 Bit", "DSM 7.0"} {
+	if strings.Count(syn, `class="dl-card"`) != 1 || !strings.Contains(syn, "/releases/download/v0.1.0/turbine-0.1.0-synology-noarch.spk") {
+		t.Error("synology panel should be one card for the noarch package")
+	}
+	for _, s := range []string{"Intel/AMD and ARM\u00a0(64-\u2060bit)", "From DSM 7.0", "Package Sources",
+		`<code>https://us3.tech/<wbr>dsm/</code>`, `data-copy="https://us3.tech/dsm/"`} {
 		if !strings.Contains(syn, s) {
 			t.Errorf("synology panel lacks %q", s)
 		}
+	}
+	if strings.Contains(syn, "Info Center") || strings.Contains(syn, "x86_64") {
+		t.Error("synology panel still asks for the processor")
+	}
+	de := panel(t, readPage(t, pub, "de/index.html"), "turbine", "synology")
+	for _, s := range []string{"Intel/AMD und ARM\u00a0(64\u00a0Bit)", "Ab DSM 7.0", "Paket-Zentrum › Einstellungen › Paketquellen",
+		`data-copy="https://us3.tech/dsm/"`} {
+		if !strings.Contains(de, s) {
+			t.Errorf("German synology panel lacks %q", s)
+		}
+	}
+}
+
+func TestSynologyNeedsTheNoarchPackage(t *testing.T) {
+	pub := buildSite(t, releaseJSON("0.1.0",
+		relFile{"turbine", "windows", "amd64", "zip", "turbine-0.1.0-windows-amd64.zip"},
+		relFile{"turbine", "synology", "amd64", "spk", "turbine-0.1.0-x86_64.spk"},
+	))
+	if page := readPage(t, pub, "index.html"); strings.Contains(page, `data-platform="synology"`) || strings.Contains(page, "x86_64.spk") {
+		t.Error("a per-architecture SPK opened the Synology panel")
 	}
 }
 
@@ -477,7 +500,8 @@ func TestScriptIsExternalAndSingle(t *testing.T) {
 			return err
 		}
 		page := readPage(t, pub, strings.TrimPrefix(p, pub))
-		if strings.Contains(page, `http-equiv="refresh"`) {
+		// dsm/index.html is the DSM package source, JSON under an HTML name.
+		if strings.Contains(page, `http-equiv="refresh"`) || filepath.ToSlash(strings.TrimPrefix(p, pub)) == "/dsm/index.html" {
 			return nil
 		}
 		n++
@@ -809,7 +833,7 @@ func TestHelpPage(t *testing.T) {
 	en := readPage(t, pub, "help/index.html")
 	for _, s := range []string{
 		"Weitere Informationen", "Trotzdem ausführen", "Dennoch öffnen", "Manuelle Installation",
-		"Ordner im Mediaserver hinzufügen", "turbine einrichten", "dem freigegebenen Ordner, den turbine anlegt",
+		"Ordner im Mediaserver hinzufügen", "turbine einrichten", "Paketquelle eintragen", "Passwort", "<code>US3/library</code>",
 		`href="https://github.com/us3tech/us3"`,
 	} {
 		if !strings.Contains(de, s) {
@@ -817,7 +841,7 @@ func TestHelpPage(t *testing.T) {
 		}
 	}
 	for _, s := range []string{"More info", "Run anyway", "Open Anyway", "Manual Install",
-		"Add the folder in your media server", "the shared folder turbine creates"} {
+		"Add the folder in your media server", "Add the package source", "<code>US3/library</code>"} {
 		if !strings.Contains(en, s) {
 			t.Errorf("en help lacks %q", s)
 		}
@@ -843,9 +867,16 @@ func TestHelpPage(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(helpPanel(t, de, "synology"), "demnächst") ||
-		!strings.Contains(helpPanel(t, en, "synology"), "coming soon") {
-		t.Error("synology tab does not say coming soon")
+	for name, page := range map[string]string{"de": de, "en": en} {
+		syn := helpPanel(t, page, "synology")
+		if strings.Count(syn, "<li>") != 4 || !strings.Contains(syn, "<code>https://us3.tech/dsm/</code>") {
+			t.Errorf("%s: synology tab should be four steps naming the package source", name)
+		}
+		for _, bad := range []string{"demnächst", "coming soon", "x86_64", "armv8", "First set a password", "Zuerst ein Passwort"} {
+			if strings.Contains(syn, bad) {
+				t.Errorf("%s: synology tab still says %q", name, bad)
+			}
+		}
 	}
 }
 
@@ -867,7 +898,7 @@ func TestHelpPageChecksums(t *testing.T) {
 		{"turbine", "windows", "amd64", "msi", "turbine-0.1.0-windows-amd64.msi"},
 		{"turbine", "windows", "amd64", "zip", "turbine-0.1.0-windows-amd64.zip"},
 		{"turbine", "macos", "arm64", "dmg", "turbine-0.1.0-macos-arm64.dmg"},
-		{"turbine", "synology", "amd64", "spk", "turbine-0.1.0-synology-amd64.spk"},
+		{"turbine", "synology", "noarch", "spk", "turbine-0.1.0-synology-noarch.spk"},
 		{"pmpwrk", "windows", "amd64", "zip", "pmpwrk-0.1.0-windows-amd64.zip"},
 	}
 	pub := buildSite(t, releaseJSON("0.1.0", files...))
@@ -888,9 +919,6 @@ func TestHelpPageChecksums(t *testing.T) {
 		}
 		if strings.Contains(page, "pmpwrk-0.1.0") || strings.Contains(page, fixtureSHA("pmpwrk-0.1.0-windows-amd64.zip")) {
 			t.Errorf("%s lists a pmpwrk file", path)
-		}
-		if strings.Contains(helpPanel(t, page, "synology"), "demnächst") || strings.Contains(helpPanel(t, page, "synology"), "coming soon") {
-			t.Errorf("%s: synology says coming soon although the SPK exists", path)
 		}
 	}
 }
@@ -997,7 +1025,7 @@ func TestInternalLinksResolve(t *testing.T) {
 		relFile{"turbine", "windows", "amd64", "zip", "turbine-0.1.0-windows-amd64.zip"},
 		relFile{"turbine", "windows", "arm64", "zip", "turbine-0.1.0-windows-arm64.zip"},
 		relFile{"turbine", "macos", "arm64", "dmg", "turbine-0.1.0-macos-arm64.dmg"},
-		relFile{"turbine", "synology", "amd64", "spk", "turbine-0.1.0-synology-amd64.spk"},
+		relFile{"turbine", "synology", "noarch", "spk", "turbine-0.1.0-synology-noarch.spk"},
 		relFile{"pmpwrk", "windows", "amd64", "zip", "pmpwrk-0.1.0-windows-amd64.zip"},
 	))
 	if !strings.Contains(readPage(t, pub, "index.html"), `class="dl-panel"`) {
@@ -1119,5 +1147,107 @@ func TestHelpHasLinuxAndDockerTabs(t *testing.T) {
 		if !strings.Contains(helpPanel(t, page, "linux"), "systemctl --user") {
 			t.Errorf("%s: linux tab lacks the service step", path)
 		}
+	}
+}
+
+// dsmFeed builds the site and returns the package source, after checking
+// that /dsm/ and /dsm/index.json carry the same bytes (DSM fetches the
+// directory, design docs/synology-package-design.md §5.4, §7.1).
+func dsmFeed(t *testing.T, data map[string]string, env ...string) []byte {
+	t.Helper()
+	pub := buildSite(t, data, env...)
+	html := mustRead(t, filepath.Join(pub, "dsm", "index.html"))
+	js := mustRead(t, filepath.Join(pub, "dsm", "index.json"))
+	if !bytes.Equal(html, js) {
+		t.Errorf("dsm/index.html and dsm/index.json differ:\n%s\n%s", html, js)
+	}
+	if !json.Valid(js) {
+		t.Fatalf("package source is not JSON: %q", js)
+	}
+	if _, err := os.Stat(filepath.Join(pub, "de", "dsm")); err == nil {
+		t.Error("package source also published under /de/")
+	}
+	if strings.Contains(readPage(t, pub, "sitemap.xml"), "/dsm/") {
+		t.Error("package source listed in the sitemap")
+	}
+	return js
+}
+
+const dsmRelease = `{"version":"0.2.0-beta.3","date":"2026-12-01","files":[
+{"product":"turbine","platform":"linux","arch":"amd64","kind":"deb","name":"turbine-0.2.0-beta.3-linux-amd64.deb","size":7,"sha256":"aa","md5":"bb"},
+{"product":"turbine","platform":"synology","arch":"noarch","kind":"spk","name":"turbine-0.2.0-beta.3-synology-noarch.spk","size":12345678,
+ "sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","md5":"0123456789abcdef0123456789abcdef","dsm_version":"0.2.0-1003"}]}`
+
+func TestDSMPackageSource(t *testing.T) {
+	for name, env := range map[string][]string{"plain": nil, "minified": {"HUGO_MINIFY_MINIFYOUTPUT=true"}} {
+		t.Run(name, func(t *testing.T) {
+			raw := dsmFeed(t, map[string]string{"data/release.json": dsmRelease}, env...)
+			var feed struct {
+				Packages []map[string]any `json:"packages"`
+			}
+			if err := json.Unmarshal(raw, &feed); err != nil {
+				t.Fatal(err)
+			}
+			if len(feed.Packages) != 1 {
+				t.Fatalf("%d packages, want 1: %s", len(feed.Packages), raw)
+			}
+			p := feed.Packages[0]
+			want := map[string]any{
+				"package":          "turbine",
+				"version":          "0.2.0-1003",
+				"dname":            "turbine",
+				"desc":             "Streams and downloads from Usenet and serves the library as a shared folder your media server reads.",
+				"maintainer":       "The US3 Authors",
+				"distributor":      "The US3 Authors",
+				"thumbnail":        []any{"https://us3.tech/dsm/turbine-256.png"},
+				"thumbnail_retina": []any{"https://us3.tech/dsm/turbine-256.png"},
+				"link":             "https://github.com/us3tech/us3/releases/download/v0.2.0-beta.3/turbine-0.2.0-beta.3-synology-noarch.spk",
+				"md5":              "0123456789abcdef0123456789abcdef",
+				"sha256":           "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+				"size":             float64(12345678),
+				"qinst":            true,
+				"qstart":           true,
+				"qupgrade":         true,
+				"start":            true,
+				"thirdparty":       true,
+				"beta":             false,
+			}
+			for k, v := range want {
+				got, _ := json.Marshal(p[k])
+				exp, _ := json.Marshal(v)
+				if !bytes.Equal(got, exp) {
+					t.Errorf("%s = %s, want %s", k, got, exp)
+				}
+			}
+			if c, _ := p["changelog"].(string); !strings.Contains(c, "0.2.0-beta.3") || !strings.Contains(c, "https://us3.tech/changes/") {
+				t.Errorf("changelog = %q", p["changelog"])
+			}
+			if info := string(mustRead(t, filepath.Join("..", "build", "synology", "INFO.tmpl"))); !strings.Contains(info, `description="`+p["desc"].(string)+`"`) {
+				t.Error("desc differs from the package's own description")
+			}
+			if len(p) != len(want)+1 {
+				t.Errorf("unexpected fields: %s", raw)
+			}
+			if !bytes.Equal(mustRead(t, filepath.Join("static", "dsm", "turbine-256.png")),
+				mustRead(t, filepath.Join("..", "build", "desktop", "turbine", "nas-256.png"))) {
+				t.Error("thumbnail is not the NAS icon")
+			}
+		})
+	}
+}
+
+func TestDSMPackageSourceWithoutPackage(t *testing.T) {
+	cases := map[string]map[string]string{
+		"no release": nil,
+		"no spk": releaseJSON("0.1.0",
+			relFile{"turbine", "windows", "amd64", "zip", "turbine-0.1.0-windows-amd64.zip"}),
+		"spk without dsm_version": {"data/release.json": strings.Replace(dsmRelease, `,"dsm_version":"0.2.0-1003"`, "", 1)},
+	}
+	for name, data := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := string(dsmFeed(t, data)); got != `{"packages":[]}` {
+				t.Errorf("package source = %q, want an empty list", got)
+			}
+		})
 	}
 }

@@ -758,3 +758,166 @@ Fundort *und* Entschlüsselung (Abschnitt 9). Er ist so vertraulich wie die
 Datei selbst. Ein Link gehört deshalb nicht in Suchmaschinen, Logdateien
 oder öffentliche Verläufe — und ein Empfänger SOLLTE ihn nicht dorthin
 weitergeben, wo er dauerhaft sichtbar bleibt.
+
+---
+
+## 12. Übernahme klassischer Uploads
+
+Ein Poster DARF einen klassischen Upload — ein NZB, das ein RAR-Archiv samt
+PAR2-Satz beschreibt — als US3 neu posten, ohne dass die enthaltene Datei
+auf die Platte kommt. Quelle ist dann keine lokale Datei, sondern die Datei
+**im Archiv**, gelesen aus den Artikeln des fremden Uploads. Das Ergebnis
+ist ein gewöhnlicher US3-Upload: Token, Message-IDs, ZIP-Strom und PAR2
+entstehen genau so, als läge die Datei lokal vor. Die Abschnitte 1 bis 11
+gelten unverändert.
+
+Zweck: Ein klassischer Upload hängt an fremden Artikeln und verschwindet mit
+deren Retention oder Löschung. Neu gepostet steht der Inhalt unter einem
+eigenen Token und wird von der eigenen Bestandsprüfung (Abschnitt 7.7) und
+Reparatur (Abschnitt 6) getragen.
+
+Über welche Schnittstelle der Auftrag kommt — etwa eine, die sich gegenüber
+einer Medienverwaltung als Download-Client ausgibt —, ist nicht Gegenstand
+dieser Spezifikation. Gemessen in `docs/spike-legacy-intake.md`.
+
+### 12.1 Annahme
+
+Das Passwort eines Archivs steht im NZB als `<meta type="password">` im
+`<head>` oder, nach verbreiteter Konvention, in `{{…}}` am Ende des
+NZB-Dateinamens. Ein Poster MUSS beide Orte lesen; der `<meta>`-Eintrag hat
+Vorrang.
+
+Ein Poster MUSS RAR5 lesen; RAR4 DARF er unterstützen. Er MUSS ein Archiv
+annehmen, dessen Köpfe und Daten verschlüsselt sind (AES-256-CBC, Schlüssel
+aus PBKDF2-HMAC-SHA256 über Salt und Iterationszahl aus dem Kopf). Ein
+falsches Passwort zeigt sich an der CRC des ersten entschlüsselten Kopfes.
+
+Ein Poster MUSS ein Archiv zurückweisen, wenn die Datei komprimiert statt
+gespeichert (`stored`) ist, wenn das Archiv solid ist oder wenn der
+Dateikopf keine ungepackte Größe nennt. Nur gespeicherte Daten lassen sich
+an beliebiger Stelle lesen, ohne alles davor zu kennen. Enthält das Archiv
+mehrere Dateien, wird die größte übernommen; die übrigen DÜRFEN verworfen
+werden. Ein Upload ohne Archiv — die Datei selbst, in Artikel zerlegt — ist
+der Sonderfall ohne Köpfe und ohne Verschlüsselung.
+
+Die Reihenfolge der Volumes SOLLTE aus der Volume-Nummer im Archivkopf
+kommen. Dateinamen sind oft verschleiert und belegen sie nicht.
+
+Die ungepackte Größe steht im Dateikopf des ersten Volumes, also im ersten
+Artikel. Damit ist `fileSize` bekannt, bevor die Datei gelesen wird, und das
+Token lässt sich vorab bilden (Abschnitt 1). Es MUSS bei der Annahme
+festgelegt werden und bleibt für alle Durchläufe derselben Übernahme
+dasselbe; mehrere Durchläufe sind ein Upload im Sinne von Abschnitt 9.1,
+Regel 1.
+
+### 12.2 Zuordnung der Offsets
+
+Jedes Volume trägt einen Dateikopf, der nennt, wo die Daten dieses Volumes
+beginnen und wie lang sie sind. Was dahinter folgt — ein RAR-eigener
+Recovery-Record, weitere Service-Köpfe —, gehört nicht zur Datei und wird
+übersprungen. Die Datenbereiche aller Volumes, in Reihenfolge aneinander
+gehängt, ergeben den gepackten Strom: bei gespeicherten Daten die Datei
+selbst, bei verschlüsselten ihren Ciphertext.
+
+Die Verschlüsselung ist **ein** CBC-Strom über alle Volumes, mit dem IV aus
+dem Dateikopf. Die Volume-Grenzen schneiden ihn an beliebigen Bytes, nicht
+an 16-Byte-Blöcken. Entschlüsselt werden MUSS deshalb auf dem
+aneinandergehängten Strom, nicht je Volume. Der wahlfreie Zugriff bleibt
+erhalten: Block `k` braucht nur den Ciphertext von Block `k−1` als IV,
+Block 0 den IV aus dem Kopf. Das Padding am Ende wird auf die ungepackte
+Größe abgeschnitten.
+
+Ein Datei-Offset führt so über Volume und Volume-Offset zur Artikelnummer
+im NZB. Die Artikel eines Volumes sind bis auf den letzten gleich lang; die
+`begin`-Angabe im yEnc-Kopf eines geholten Artikels SOLLTE gegen die
+berechnete Position geprüft werden.
+
+### 12.3 Bestandsprüfung vor dem Upload
+
+Vor dem ersten Post SOLLTE der Poster alle Artikel der Volumes und der
+PAR2-Dateien per `HEAD` prüfen. Das kostet wenig und ergibt die **bekannten
+Lücken**: die fehlenden Artikel, umgerechnet in die Slices des fremden
+PAR2-Satzes, die sie berühren, und die Zahl der verfügbaren
+Recovery-Blöcke. Fehlende Artikel SOLLTEN zuerst bei weiteren
+konfigurierten Servern gesucht werden; erst was dort ebenfalls fehlt, ist
+eine Lücke.
+
+Übersteigt die Zahl der fehlenden Slices die der verfügbaren
+Recovery-Blöcke, MUSS die Übernahme scheitern, bevor etwas gepostet ist.
+
+`HEAD` ist dabei nicht verlässlich (Abschnitt 7.7). Eine Lücke kann deshalb
+auch erst im Durchlauf auftauchen (12.5).
+
+### 12.4 Durchlauf mit Reparatursummen
+
+Ohne bekannte Lücke ist die Übernahme ein einziger Durchlauf nach
+Abschnitt 5: Jedes Byte wird einmal geladen und einmal gepostet.
+
+Bei `m` bekannten Lücken wählt der Poster `m` Recovery-Blöcke mit den
+Exponenten `e_1 … e_m` und holt sie vorab. Der Durchlauf beginnt wie ohne
+Lücke und bildet nebenher für jeden gewählten Block die Summe über die
+vorhandenen Slices, mit den Konstanten aus Abschnitt 7.2:
+
+```
+A_r = Σ_{i vorhanden}  const_i ^ e_r  ×  data_i
+```
+
+Am ersten Byte der Datei, das in einer Lücke liegt, **hält der Upload an**.
+Der Download läuft bis zum Ende des Archivs weiter und bildet nur noch die
+Summen. Danach bleibt mit `R_r − A_r = Σ_{j fehlend} const_j ^ e_r × data_j`
+ein System aus `m` Gleichungen in den `m` fehlenden Slices; gelöst liefert
+es deren Inhalt. Der Upload setzt an der Haltestelle wieder an und liest das
+Archiv ab dort ein zweites Mal, mit den rekonstruierten Slices an den
+Lücken.
+
+Der Speicherbedarf ist `m` × Slice-Größe, nicht die Größe des Archivs. Der
+zusätzliche Download ist der Teil des Archivs ab der ersten Lücke: Eine
+Lücke bei 90 % kostet ein Zehntel mehr, eine bei 5 % fast einen zweiten
+vollen Durchlauf.
+
+Über die Lücke hinweg weiterzuposten ist nicht möglich: Der AE-2-HMAC
+(Abschnitt 4.2) und der PAR2-Satz des neuen Uploads (Abschnitt 7) brauchen
+jedes Byte, der HMAC in Reihenfolge.
+
+Fremde PAR2-Sätze umfassen in der Regel viele Dateien. Jede Datei wird mit
+Nullen auf volle Slices aufgefüllt, und die Slices sind global in der
+Reihenfolge der File-IDs im Main-Paket nummeriert; diese globale Nummer
+bestimmt `const_i`. Die Slices beschreiben die Volumes, also den Ciphertext;
+repariert wird vor dem Entschlüsseln. Eine Implementierung MUSS das gegen
+eine fremde PAR2-Implementierung prüfen.
+
+Den RAR-eigenen Recovery-Record DARF ein Poster ungenutzt lassen: Sein
+Format ist für RAR5 kaum dokumentiert, und PAR2 deckt denselben Fall ab.
+
+### 12.5 Lücke im Durchlauf
+
+Liefert ein Artikel im Durchlauf keinen Body, obwohl `HEAD` ihn gemeldet
+hat, und hat ihn auch kein weiterer Server, ist die Lücke neu. Für sie
+fehlen die Summen über den bereits gelesenen Teil. Der Upload hält an
+dieser Stelle an, ein Reparaturlauf liest das gesamte Archiv erneut und
+bildet die Summen für alle nun bekannten Lücken, danach setzt der Upload an
+der Haltestelle fort.
+
+Bereits gepostete Artikel bleiben gültig und werden nicht erneut gepostet:
+Das Token steht seit der Annahme fest, und der Strom ist bytegleich
+reproduzierbar (Abschnitte 6 und 9.1). Genau das trägt Anhalten und
+Fortsetzen.
+
+Ein Poster DARF im Durchlauf Summen für mehr Recovery-Blöcke bilden, als
+bekannte Lücken bestehen. Neue Lücken bis zu dieser Zahl kosten dann keinen
+Reparaturlauf über das ganze Archiv, sondern nur den zweiten Lauf ab der
+ersten Lücke. Jeder zusätzliche Block kostet Rechenzeit über den ganzen
+Durchlauf.
+
+### 12.6 Scheitern
+
+Die Übernahme scheitert, wenn das Archiv nach 12.1 nicht angenommen wird,
+das Passwort fehlt oder falsch ist oder mehr Slices fehlen, als
+Recovery-Blöcke vorhanden sind. Der Poster MUSS das Scheitern dem
+Auftraggeber melden, damit dieser einen anderen Upload desselben Inhalts
+wählen kann.
+
+Scheitert die Übernahme, nachdem bereits gepostet wurde, bleiben die
+geposteten Artikel stehen; sie lassen sich nicht zurückholen. Ohne Token
+sind sie unauffindbarer Ciphertext. Der Poster SOLLTE das Token verwerfen
+und DARF es NICHT als fertigen Upload führen.

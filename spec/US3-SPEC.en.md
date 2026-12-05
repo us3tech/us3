@@ -746,3 +746,155 @@ to find the content *and* how to decrypt it (section 9). It is as
 confidential as the file itself. A link therefore does not belong in search
 engines, log files or public histories — and a recipient SHOULD NOT pass it
 anywhere it stays permanently visible.
+
+---
+
+## 12. Taking over classic uploads
+
+A poster MAY re-post a classic upload — an NZB describing a RAR archive
+with its PAR2 set — as US3 without the contained file touching the disk.
+The source is then not a local file but the file **inside the archive**,
+read from the articles of the foreign upload. The result is an ordinary US3
+upload: token, message IDs, ZIP stream and PAR2 come out exactly as if the
+file were local. Sections 1 to 11 apply unchanged.
+
+Purpose: a classic upload depends on someone else's articles and disappears
+with their retention or deletion. Re-posted, the content stands under a
+token of its own and is carried by our own health check (section 7.7) and
+repair (section 6).
+
+Which interface the job arrives through — for instance one that presents
+itself to a media manager as a download client — is outside this
+specification. Measured in `docs/spike-legacy-intake.md`.
+
+### 12.1 Acceptance
+
+An archive's password is found in the NZB as `<meta type="password">` in
+the `<head>` or, by widespread convention, in `{{…}}` at the end of the NZB
+file name. A poster MUST read both places; the `<meta>` entry takes
+precedence.
+
+A poster MUST read RAR5; it MAY support RAR4. It MUST accept an archive
+whose headers and data are encrypted (AES-256-CBC, key from
+PBKDF2-HMAC-SHA256 over the salt and iteration count from the header). A
+wrong password shows in the CRC of the first decrypted header.
+
+A poster MUST reject an archive whose file is compressed rather than stored
+(`stored`), an archive that is solid, or one whose file header gives no
+unpacked size. Only stored data can be read at any position without knowing
+everything before it. If the archive holds several files, the largest is
+taken over; the others MAY be discarded. An upload without an archive — the
+file itself, split into articles — is the special case with no headers and
+no encryption.
+
+The order of the volumes SHOULD come from the volume number in the archive
+header. File names are often obfuscated and do not establish it.
+
+The unpacked size is in the file header of the first volume, that is, in
+the first article. So `fileSize` is known before the file is read, and the
+token can be formed up front (section 1). It MUST be fixed at acceptance
+and stays the same for all passes of the same takeover; several passes are
+one upload in the sense of section 9.1, rule 1.
+
+### 12.2 Offset mapping
+
+Every volume carries a file header that says where that volume's data
+begins and how long it is. Whatever follows — a RAR recovery record,
+further service headers — is not part of the file and is skipped. The data
+areas of all volumes, concatenated in order, form the packed stream: for
+stored data the file itself, for encrypted data its ciphertext.
+
+The encryption is **one** CBC stream across all volumes, with the IV from
+the file header. Volume boundaries cut it at arbitrary bytes, not at 16-byte
+blocks. Decryption MUST therefore operate on the concatenated stream, not
+per volume. Random access survives: block `k` needs only the ciphertext of
+block `k−1` as its IV, block 0 the IV from the header. The padding at the
+end is cut to the unpacked size.
+
+A file offset thus leads via volume and volume offset to the article number
+in the NZB. A volume's articles are of equal length except the last; the
+`begin` value in the yEnc header of a fetched article SHOULD be checked
+against the computed position.
+
+### 12.3 Health check before the upload
+
+Before the first post the poster SHOULD check every article of the volumes
+and of the PAR2 files with `HEAD`. That is cheap and yields the **known
+gaps**: the missing articles, translated into the slices of the foreign
+PAR2 set that they touch, and the number of recovery blocks available.
+Missing articles SHOULD first be sought on further configured servers; only
+what is missing there too is a gap.
+
+If the number of missing slices exceeds the number of available recovery
+blocks, the takeover MUST fail before anything is posted.
+
+`HEAD` is not reliable here (section 7.7). A gap can therefore also turn up
+only during the pass (12.5).
+
+### 12.4 Pass with repair sums
+
+Without a known gap, the takeover is a single pass per section 5: every
+byte is downloaded once and posted once.
+
+With `m` known gaps, the poster chooses `m` recovery blocks with exponents
+`e_1 … e_m` and fetches them up front. The pass starts as without a gap and,
+alongside, forms for every chosen block the sum over the slices present,
+with the constants from section 7.2:
+
+```
+A_r = Σ_{i present}  const_i ^ e_r  ×  data_i
+```
+
+At the first byte of the file that lies in a gap, **the upload halts**. The
+download continues to the end of the archive and only forms the sums.
+Afterwards `R_r − A_r = Σ_{j missing} const_j ^ e_r × data_j` leaves a
+system of `m` equations in the `m` missing slices; solved, it yields their
+content. The upload resumes at the halt and reads the archive a second time
+from there, with the reconstructed slices in the gaps.
+
+The memory needed is `m` × slice size, not the size of the archive. The
+extra download is the part of the archive from the first gap on: a gap at
+90 % costs a tenth more, one at 5 % almost a second full pass.
+
+Posting on past the gap is not possible: the AE-2 HMAC (section 4.2) and the
+PAR2 set of the new upload (section 7) need every byte, the HMAC in order.
+
+Foreign PAR2 sets usually span many files. Each file is padded with zeros
+to whole slices, and the slices are numbered globally in the order of the
+file IDs in the main packet; that global number determines `const_i`. The
+slices describe the volumes, that is the ciphertext; repair happens before
+decryption. An implementation MUST check this against a foreign PAR2
+implementation.
+
+A poster MAY leave the RAR recovery record unused: its format is barely
+documented for RAR5, and PAR2 covers the same case.
+
+### 12.5 Gap during the pass
+
+If an article delivers no body during the pass although `HEAD` reported it,
+and no further server has it either, the gap is new. For it, the sums over
+the part already read are missing. The upload halts at this point, a repair
+pass reads the whole archive again and forms the sums for all gaps now
+known, and the upload then resumes at the halt.
+
+Articles already posted remain valid and are not posted again: the token
+has been fixed since acceptance, and the stream is reproducible byte for
+byte (sections 6 and 9.1). That is exactly what carries halting and
+resuming.
+
+A poster MAY form sums for more recovery blocks during the pass than there
+are known gaps. New gaps up to that number then cost no repair pass over
+the whole archive, only the second run from the first gap. Each extra block
+costs computing time across the whole pass.
+
+### 12.6 Failure
+
+The takeover fails if the archive is not accepted per 12.1, the password is
+missing or wrong, or more slices are missing than recovery blocks are
+available. The poster MUST report the failure to whoever placed the job, so
+that it can choose another upload of the same content.
+
+If the takeover fails after posting has begun, the posted articles remain;
+they cannot be withdrawn. Without the token they are ciphertext no one can
+find. The poster SHOULD discard the token and MUST NOT list it as a
+finished upload.

@@ -100,6 +100,8 @@
   translation: "ARM 64 Bit"
 - id: dl_arch_apple
   translation: "Apple Silicon"
+- id: dl_arch_all
+  translation: "Intel/AMD und ARM\u00a0(64\u00a0Bit)"
 - id: dl_zip_lead
   translation: "Als ZIP zum Entpacken:"
 - id: dl_zip_note
@@ -114,8 +116,12 @@
   translation: "Kopieren"
 - id: dl_copied
   translation: "Kopiert"
+- id: dl_dsm_lead
+  translation: "Als Paketquelle:"
+- id: dl_dsm_note
+  translation: "In DSM unter Paket-Zentrum › Einstellungen › Paketquellen eintragen, dann kommen Updates von selbst."
 - id: dl_synology
-  translation: "Ab DSM 7.0. Welchen Prozessor deine Synology hat, steht unter Systemsteuerung › Infocenter. Danach erscheint deine Bibliothek als freigegebener Ordner, den dein Mediaserver direkt lesen kann."
+  translation: "Ab DSM 7.0. Danach erscheint deine Bibliothek als freigegebener Ordner, den dein Mediaserver direkt lesen kann."
 - id: dl_help_lead
   translation: "Hilfe beim Installieren?"
 - id: dl_help_link
@@ -267,25 +273,21 @@
 - id: help_macos_4_body
   translation: "Fertig. Ab jetzt öffnet jeder US3-Link das Video direkt in turbine."
 - id: help_synology_1_title
-  translation: "Das passende Paket wählen"
+  translation: "Paketquelle eintragen oder SPK-Datei laden"
 - id: help_synology_1_body
-  translation: "Systemsteuerung › Infocenter zeigt den Prozessor. Intel oder AMD: <code>x86_64</code>. Realtek: <code>armv8</code>. Ältere Modelle mit 32-Bit-ARM werden nicht unterstützt."
+  translation: "Im Paket-Zentrum Einstellungen › Paketquellen öffnen, auf „Hinzufügen“ klicken und <code>{{ .Source }}</code> eintragen. Updates kommen dann von selbst. Oder die SPK-Datei laden und im Paket-Zentrum per „Manuelle Installation“ auswählen."
 - id: help_synology_2_title
-  translation: "Paket-Zentrum › Manuelle Installation"
+  translation: "Installieren"
 - id: help_synology_2_body
-  translation: "Die SPK-Datei auswählen. DSM weist darauf hin, dass das Paket nicht von Synology stammt. Bestätigen, weiter."
+  translation: "DSM weist darauf hin, dass das Paket nicht von Synology stammt. Bestätigen, weiter."
 - id: help_synology_3_title
-  translation: "turbine aus dem Hauptmenü öffnen"
+  translation: "turbine im Hauptmenü öffnen"
 - id: help_synology_3_body
-  translation: "Newsserver eintragen wie am Rechner. Deine Bibliothek liegt danach in {{ .Folder }}."
-- id: help_syn_folder
-  translation: "dem freigegebenen Ordner, den turbine anlegt"
+  translation: "Fehlt turbine im Hauptmenü von DSM, lade die DSM-Seite einmal neu. Öffne turbine im Hauptmenü und trag deinen Newsserver ein, wie am Rechner. Ein Passwort für die Oberfläche ist freiwillig; du kannst es in den Einstellungen festlegen."
 - id: help_synology_4_title
   translation: "Ordner im Mediaserver hinzufügen"
 - id: help_synology_4_body
-  translation: "Als Mediathek anlegen, fertig. Neue Links landen dort von selbst."
-- id: help_syn_soon
-  translation: "Das Synology-Paket erscheint demnächst."
+  translation: "Den Ordner <code>US3/library</code> als Mediathek hinzufügen, fertig. Neue Links landen dort von selbst."
 - id: help_sum_title
   translation: "Download prüfen"
 - id: help_sum_lead

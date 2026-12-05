@@ -343,7 +343,16 @@ point a name of its own at this machine, and the browser then counts that
 page's requests as same-origin, so the `Origin` check above never sees
 them. Such a name is always a public one. With a password set, any name is
 answered: the password is the protection, and a name of one's own in front
-of turbine keeps working.
+of turbine keeps working. One exception, for the Synology package: with
+`US3_TRUST_ANY_NAME=1`, which only the package's start script sets, every
+name is answered without a password as well. Owners open DSM by a domain
+of their own, and nothing secret can carry the tile past this check: DSM
+serves a package's `ui/config` to anyone on the LAN without a login. The
+owner trusts the home network and keeps the password optional; DNS
+rebinding stays possible until one is set, and the package must not be
+exposed to the internet
+([synology-package-design.md](synology-package-design.md) §5.2). pmpwrk
+has no such option.
 
 ### 6.2 Errors
 

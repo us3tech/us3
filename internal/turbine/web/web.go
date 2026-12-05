@@ -74,6 +74,10 @@ type Options struct {
 	// nil where there is no desktop. web never imports handler or desktop —
 	// System is how it reaches them anyway.
 	System System
+	// TrustAnyName answers every host name without a password, not only a
+	// home network's (docs/synology-package-design.md §5.2). Only the DSM
+	// package sets it, through US3_TRUST_ANY_NAME=1 in cmd/turbine.
+	TrustAnyName bool
 }
 
 // System is how the settings page reaches the desktop (docs/desktop-design.md

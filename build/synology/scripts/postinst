@@ -1,0 +1,18 @@
+#!/bin/sh
+# Spec: docs/synology-package-design.md §5.1, §5.2. Runs on install and on
+# every upgrade; DSM keeps $SYNOPKG_PKGVAR across upgrades, so the settings
+# survive and are only created when missing.
+share="${US3_SHARE_DIR:-/var/packages/turbine/shares/US3}"
+settings="$SYNOPKG_PKGVAR/settings"
+keep="$share/.turbine-keep"
+
+# The share may not be reachable yet; start creates the folder again.
+mkdir -p "$share/library" 2>/dev/null
+
+# Earlier test builds left a keep folder in the share and a tile key.
+rm -rf "$keep" "$SYNOPKG_PKGVAR/tilekey"
+
+if [ ! -e "$settings" ]; then
+	(umask 077 && printf '# turbine serve: settings. Changed from the interface; editable by hand.\nMount = %s\n' "$share/library" >"$settings")
+fi
+exit 0

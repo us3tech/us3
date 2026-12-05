@@ -344,6 +344,44 @@ func TestWithAPasswordAnyHostIsAnswered(t *testing.T) {
 	}
 }
 
+// The DSM package sets TrustAnyName: the home network is trusted, so a name
+// of the owner's own is answered without a password; with one, the password
+// still guards (docs/synology-package-design.md §5.2).
+func TestTrustAnyNameAnswersEveryNameWithoutAPassword(t *testing.T) {
+	trusting := newFixture(t, "Film")
+	trusting.opts.TrustAnyName = true
+	trusting.start()
+	plain := newFixture(t, "Film")
+	for _, host := range []string{"nas.example.com:8765", "rebind.example.com"} {
+		if code := trusting.statusFor("GET", "/", host); code != http.StatusOK {
+			t.Errorf("TrustAnyName, GET / with Host %s: %d, want 200", host, code)
+		}
+		if code := trusting.statusFor("GET", "/dav/Film.mkv", host); code != http.StatusOK {
+			t.Errorf("TrustAnyName, GET /dav/Film.mkv with Host %s: %d, want 200", host, code)
+		}
+		if code := plain.statusFor("GET", "/", host); code != http.StatusMisdirectedRequest {
+			t.Errorf("without TrustAnyName, GET / with Host %s: %d, want 421", host, code)
+		}
+	}
+
+	for _, trust := range []bool{false, true} {
+		f := newFixture(t, "Film")
+		h, err := auth.Hash("pw")
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.opts.Settings.Password = h
+		f.opts.TrustAnyName = trust
+		f.start()
+		if code := f.statusFor("GET", "/", "nas.example.com"); code != http.StatusSeeOther {
+			t.Errorf("TrustAnyName %v with a password, GET /: %d, want the login redirect", trust, code)
+		}
+		if code := f.statusFor("GET", "/dav/Film.mkv", "nas.example.com"); code != http.StatusUnauthorized {
+			t.Errorf("TrustAnyName %v with a password, GET /dav/Film.mkv: %d, want 401", trust, code)
+		}
+	}
+}
+
 // Final review finding 5: WebDAV clients start at the share's root, often
 // without the slash, and need the challenge to know to send the password.
 func TestDAVWithoutTheSlashAsksForThePassword(t *testing.T) {

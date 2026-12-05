@@ -18,13 +18,14 @@ const sessionCookie = "turbine_session"
 // client that starts there needs the challenge, not a login page.
 func (s *Server) authConfig() auth.Config {
 	return auth.Config{
-		Cookie:      sessionCookie,
-		Realm:       "turbine",
-		Public:      []string{"/_turbine", "/login", "/logout", "/static/"},
-		Ticketed:    []string{"/play/"},
-		Basic:       []string{"/dav", "/dav/"},
-		NoRedirect:  []string{"/status/events"},
-		LoginFailed: s.ui.LoginFailed,
+		Cookie:       sessionCookie,
+		Realm:        "turbine",
+		Public:       []string{"/_turbine", "/login", "/logout", "/static/"},
+		Ticketed:     []string{"/play/"},
+		Basic:        []string{"/dav", "/dav/"},
+		NoRedirect:   []string{"/status/events"},
+		LoginFailed:  s.ui.LoginFailed,
+		TrustAnyName: s.o.TrustAnyName,
 	}
 }
 

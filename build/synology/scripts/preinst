@@ -1,0 +1,9 @@
+#!/bin/sh
+# One noarch package carries both binaries, because a static package
+# source cannot pick a file by architecture; the machine is checked here.
+machine=$(uname -m)
+case "$machine" in
+x86_64 | aarch64) exit 0 ;;
+esac
+echo "turbine runs on x86_64 and ARMv8 (aarch64) only; this NAS reports $machine." >>"$SYNOPKG_TEMP_LOGFILE"
+exit 1

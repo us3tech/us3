@@ -155,10 +155,18 @@ func cmdServe(args []string) {
 		go sys.refresh()
 	}
 
+	// -no-tray is how a service manager starts turbine (DSM package, Docker):
+	// the tray switch would be overruled by the flag, and stopping belongs to
+	// the manager, so the settings page offers neither.
+	quit, showTray := stop, shell.ShowTray()
+	if *trayOff {
+		quit, showTray = nil, nil
+	}
 	srv := web.New(web.Options{
 		LibraryPath: c.libPath, AccessPath: c.accessPath, SettingsPath: *settingsPath,
 		Access: acc, FileAccess: file, Settings: set, Port: port, Mount: mountFunc,
-		LogPath: logPath, Quit: stop, ShowTray: shell.ShowTray(), System: sysOpt,
+		LogPath: logPath, Quit: quit, ShowTray: showTray, System: sysOpt,
+		TrustAnyName: os.Getenv("US3_TRUST_ANY_NAME") == "1",
 	})
 	httpSrv.Handler = srv.Handler()
 	if err := appfile.WriteInstance(instance, url); err != nil {

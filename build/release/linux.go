@@ -43,10 +43,10 @@ func parseOnly(s string) ([]string, error) {
 	for _, p := range strings.Split(s, ",") {
 		p = strings.TrimSpace(p)
 		switch p {
-		case "windows", "macos", "linux":
+		case "windows", "macos", "linux", "synology":
 			out = append(out, p)
 		default:
-			return nil, fmt.Errorf("unknown platform %q in -only (windows, macos, linux)", p)
+			return nil, fmt.Errorf("unknown platform %q in -only (windows, macos, linux, synology)", p)
 		}
 	}
 	return out, nil
@@ -194,6 +194,22 @@ func tarGzDir(dst, root, exe string) error {
 	return f.Close()
 }
 
+// linuxBinary builds a static, cgo-free Linux binary of tool into work and
+// returns its path. The Synology package takes the same turbine binaries
+// as the Linux packages; within one run they are built once.
+func linuxBinary(root, work, version, tool, arch string) (string, error) {
+	bin := filepath.Join(work, "linux-"+arch, tool)
+	if _, err := os.Stat(bin); err == nil {
+		return bin, nil
+	}
+	for _, tl := range linuxTools {
+		if tl.name == tool {
+			return bin, goBuild(root, target{tl.name, tl.pkg, "linux", arch}, version, bin)
+		}
+	}
+	return "", fmt.Errorf("no Linux tool %q", tool)
+}
+
 // buildLinux builds both tools for both architectures: a tarball, a deb
 // and an rpm each.
 func buildLinux(root, out, work, version string) error {
@@ -202,9 +218,8 @@ func buildLinux(root, out, work, version string) error {
 		for _, arch := range linuxArches {
 			name := packageName(tl.name, ver, arch, "tar.gz")
 			fmt.Println("building", name)
-			t := target{tl.name, tl.pkg, "linux", arch}
-			bin := filepath.Join(work, "linux-"+arch, tl.name)
-			if err := goBuild(root, t, version, bin); err != nil {
+			bin, err := linuxBinary(root, work, version, tl.name, arch)
+			if err != nil {
 				return err
 			}
 			stage := filepath.Join(work, "stage-"+tl.name+"-linux-"+arch, "files")

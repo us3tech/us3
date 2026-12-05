@@ -152,6 +152,10 @@ type Config struct {
 	Basic       []string // the password by Basic Auth with any user name: /dav
 	NoRedirect  []string // a GET answers 401 instead of the login redirect
 	LoginFailed func(w http.ResponseWriter, r *http.Request, next string)
+	// TrustAnyName turns the home-name check off: every name is answered
+	// without a password too. Only for an app whose owner trusts the network
+	// it runs in and cannot reach it by a home name; see HomeHost.
+	TrustAnyName bool
 }
 
 type Auth struct {
@@ -319,9 +323,16 @@ func (a *Auth) Replace(w http.ResponseWriter, hash string) {
 // page on another site reaching the app as its own origin
 // (docs/web-design.md §6.1, final review finding 2). With a password set,
 // any name is fine: the password is the protection.
+//
+// Config.TrustAnyName answers every name without a password as well. The
+// DSM package sets it: owners open DSM by a domain of their own, which this
+// check refuses, and no secret can reach the browser past it, since DSM
+// serves a package's ui/config to anyone (docs/synology-package-design.md
+// §5.2). The owner trusts the home network; DNS rebinding stays possible
+// until a password is set.
 func (a *Auth) HomeHost(next http.Handler, refuse http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if a.Enabled() || HomeName(r.Host) {
+		if a.Enabled() || a.c.TrustAnyName || HomeName(r.Host) {
 			next.ServeHTTP(w, r)
 			return
 		}
