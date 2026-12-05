@@ -300,11 +300,11 @@ initially 0):
 - **Repair:** a lost segment `i` is reconstructed byte-identically
   (from PAR2) and reposted under `gen(i) + 1`. Only the affected segment
   changes generation; no state is stored.
-- **Reader:** if `ARTICLE`/`STAT` for `(i, gen)` returns 430 (not found),
-  the reader probes ascending `gen+1, gen+2, …` until success or until
-  the limit `MAX_GEN` (recommended: 8, configurable). Only then is the
-  segment considered lost. Discovered generations SHOULD be cached per
-  session.
+- **Reader:** if `ARTICLE` (or `HEAD`; never `STAT` alone, §7.7) for
+  `(i, gen)` returns 430 (not found), the reader probes ascending
+  `gen+1, gen+2, …` until success or until the limit `MAX_GEN`
+  (recommended: 8, configurable). Only then is the segment considered
+  lost. Discovered generations SHOULD be cached per session.
 - Repaired segments MUST be byte-identical to the original (same
   ciphertext). Posting modified content under a new generation is
   forbidden.
@@ -443,6 +443,19 @@ the single point at which this trade-off is set.
 
 Note that RAM use is *not* affected by `M`: the recovery buffer is
 `recovery` percent of `zipSize` regardless.
+
+### 7.7 Checking an upload
+
+On some servers `STAT` and `HEAD` answer from an index that outlives the body:
+the article is reported as present, yet `ARTICLE` and `BODY` keep answering
+`430`. A `223` therefore does not prove that the article is readable. The
+measurement is recorded in `docs/spike-stat-body.md`.
+
+A periodic health check MUST NOT rely on `STAT` alone. It SHOULD use `HEAD`
+(a better probe, but not a sufficient one) and, in addition, fetch a
+rotating sample of the found articles in full with `ARTICLE` or `BODY`. If a
+body is missing in the sample, the check SHOULD be extended to all articles
+of that upload.
 
 ---
 

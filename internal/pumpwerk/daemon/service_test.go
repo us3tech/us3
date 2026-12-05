@@ -116,6 +116,7 @@ func setup(t *testing.T, h *fakeServer) (*Service, *state.Store, string) {
 	cfg.Upload.Retries = -1 // no retries, so an abort actually aborts
 	cfg.Server.Connections = 2
 	d := New(*cfg, store, h.conn, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	d.bodySample = -1 // the fake server holds no bodies
 	return d, store, dir
 }
 

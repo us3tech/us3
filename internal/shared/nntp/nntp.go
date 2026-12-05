@@ -292,6 +292,27 @@ func (c *Conn) Stat(msgID string) (bool, string, error) {
 	}
 }
 
+// Head asks for the header block only. Unlike STAT it is answered from the
+// article store rather than the index (Spec §7.7).
+func (c *Conn) Head(msgID string) (bool, string, error) {
+	c.deadline(60 * time.Second)
+	code, line, err := c.Cmd("HEAD %s", msgID)
+	if err != nil {
+		return false, line, err
+	}
+	switch code {
+	case 221:
+		if _, err := c.readBlock(); err != nil {
+			return false, line, err
+		}
+		return true, line, nil
+	case 430:
+		return false, line, nil
+	default:
+		return false, line, &Error{Op: "HEAD", Code: code, Line: line}
+	}
+}
+
 // Article fetches the article and returns header and body separately.
 func (c *Conn) Article(msgID string) (header, body []string, err error) {
 	c.deadline(2 * time.Minute)

@@ -316,7 +316,13 @@ func TestLeavingRedArmsTheNextNotice(t *testing.T) {
 	sc := newRedScene(t)
 	sc.check(t)
 	sc.srv.Add(sc.ids[0])
-	got := sc.check(t)
+	// Only a check that may widen clears a known loss; a scheduled one with
+	// AutoRepost off could have missed it in its sample.
+	sc.d.announce(sc.d.checkUnder(context.Background(), sc.job.ID, checkOpts{widen: true}))
+	got, err := sc.store.Read(sc.job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if c, _ := ColourOf(got, sc.d.Config(), sc.d.clock()); c != Green || got.RedNotified {
 		t.Fatalf("colour %s, RedNotified %v after the article came back", c, got.RedNotified)
 	}

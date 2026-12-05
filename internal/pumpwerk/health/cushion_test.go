@@ -47,7 +47,8 @@ func TestTheCushionCountsBlocks(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { srv.Close() })
-		rep, err := Check(context.Background(), Options{Token: tok, Workers: 2, Dial: srv.Dial})
+		// Only the counting is under test; the articles carry no bodies.
+		rep, err := Check(context.Background(), Options{Token: tok, Workers: 2, Dial: srv.Dial, Sample: -1})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -135,7 +136,8 @@ func TestLostSegmentsMapToBlocksByTheGeometry(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { srv.Close() })
-	rep, err := Check(context.Background(), Options{Token: tok, Workers: 4, Dial: srv.Dial})
+	// Only the counting is under test; the articles carry no bodies.
+	rep, err := Check(context.Background(), Options{Token: tok, Workers: 4, Dial: srv.Dial, Sample: -1})
 	if err != nil {
 		t.Fatal(err)
 	}

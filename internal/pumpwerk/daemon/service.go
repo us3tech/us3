@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/us3tech/us3/internal/pumpwerk/config"
+	"github.com/us3tech/us3/internal/pumpwerk/health"
 	"github.com/us3tech/us3/internal/pumpwerk/script"
 	"github.com/us3tech/us3/internal/pumpwerk/state"
 	"github.com/us3tech/us3/internal/pumpwerk/upload"
@@ -122,6 +123,11 @@ type Service struct {
 	wire  *rate.Ring
 	// sample is off only where a test freezes the throughput.
 	sample bool
+	// bodySample is health.Options.Sample for every check; tests with a
+	// body-less fake server set it to -1.
+	bodySample float64
+	// check is health.Check; a test wraps it to see the options a check got.
+	check func(context.Context, health.Options) (health.Report, error)
 
 	watcher *watch.Watcher // set as soon as Watch is running
 	reader  Reader         // read connection for aftercare; nil = no aftercare
@@ -154,7 +160,8 @@ type Service struct {
 func New(cfg config.Config, store *state.Store, poster Poster, log *slog.Logger) *Service {
 	return &Service{cfg: cfg, store: store, poster: poster, log: log,
 		wake: make(chan struct{}, 1), changed: make(chan struct{}), watchReset: make(chan struct{}), clock: time.Now,
-		sizes: map[string]int64{}, lanes: &lanes{}, wire: rate.New(60, 5*time.Second), sample: true}
+		sizes: map[string]int64{}, lanes: &lanes{}, wire: rate.New(60, 5*time.Second), sample: true,
+		check: health.Check}
 }
 
 func (d *Service) Config() config.Config {

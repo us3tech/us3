@@ -45,9 +45,9 @@ func TestCheckNowChecksBothProviders(t *testing.T) {
 		t.Errorf("last %v, second last %v state %q missing %d",
 			got.LastCheck, got.SecondLastCheck, got.SecondState, got.SecondMissing)
 	}
-	if len(sc.first.Stats()) < len(sc.ids) || len(sc.second.Stats()) < len(sc.ids) {
+	if len(sc.first.Heads()) < len(sc.ids) || len(sc.second.Heads()) < len(sc.ids) {
 		t.Errorf("first asked %d times, second %d, want at least %d each",
-			len(sc.first.Stats()), len(sc.second.Stats()), len(sc.ids))
+			len(sc.first.Heads()), len(sc.second.Heads()), len(sc.ids))
 	}
 	if b := sc.d.Busy(sc.job.ID); b != "" {
 		t.Errorf("Busy = %q after the check", b)

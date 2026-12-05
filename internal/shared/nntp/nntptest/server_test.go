@@ -57,3 +57,22 @@ func TestPostsWaitPastTheHold(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRemoveForgetsAGhost(t *testing.T) {
+	s, _ := Start()
+	defer s.Close()
+	s.Ghost("<g@test>")
+	s.Remove("<g@test>")
+	c, err := s.Dial()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	ok, _, err := c.Stat("<g@test>")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok {
+		t.Error("STAT still answers 223 for a removed ghost")
+	}
+}

@@ -47,7 +47,7 @@ const (
 // red. Everything else is as the aftercare checks, a repost included. It
 // returns at once; the work runs in the background under checkMu.
 func (d *Service) CheckNow(id string) error {
-	return d.act(id, BusyChecking, checkOpts{confirm: true})
+	return d.act(id, BusyChecking, checkOpts{confirm: true, widen: true})
 }
 
 // RepostNow checks afresh and reposts from the source what that check finds

@@ -13,6 +13,7 @@ import (
 	"github.com/us3tech/us3/internal/shared/cli"
 	"github.com/us3tech/us3/internal/shared/i18n"
 	"github.com/us3tech/us3/internal/shared/nntp"
+	"github.com/us3tech/us3/internal/shared/source"
 )
 
 func cmdRepost(args []string) {
@@ -23,6 +24,7 @@ func cmdRepost(args []string) {
 	file := fs.String("file", "", i18n.T("the original source file (required)"))
 	workers := fs.Int("workers", 6, i18n.T("concurrent connections"))
 	dry := fs.Bool("dry-run", false, i18n.T("only show what would be posted"))
+	bodies := fs.Bool("bodies", false, i18n.T("fetch every article's body instead of a sample"))
 	fs.Parse(args)
 	tok := cli.MustToken(fs.Arg(0))
 	if *file == "" {
@@ -41,8 +43,12 @@ func cmdRepost(args []string) {
 	}
 
 	fmt.Fprintln(os.Stderr, i18n.T("taking stock …"))
+	sample := 0.0
+	if *bodies {
+		sample = 1
+	}
 	rep, err := health.Check(context.Background(), health.Options{
-		Token: tok, Workers: *workers,
+		Token: tok, Workers: *workers, Sample: sample,
 		Dial: func() (*nntp.Conn, error) { return acc.DialRead() },
 	})
 	if err != nil {
@@ -53,29 +59,35 @@ func cmdRepost(args []string) {
 		return
 	}
 
-	// Every missing article goes out one generation higher.
-	segs := map[int]uint8{}
-	for _, i := range rep.SegmentsLost {
-		segs[int(i)] = 1
-	}
-	var pars map[int]uint8
-	if len(rep.PAR2Lost) > 0 {
-		pars = map[int]uint8{}
-		for _, j := range rep.PAR2Lost {
-			pars[int(j)] = 1
+	plan := rep.Repost()
+	segs, pars := plan.Segments, plan.PAR2
+	for _, it := range plan.Stuck {
+		if it.Kind == source.Segment {
+			fmt.Fprint(os.Stderr, i18n.Tf("Segment %d is already in generation %d and cannot be reposted any higher.\n",
+				it.Index, it.Gen))
+		} else {
+			fmt.Fprint(os.Stderr, i18n.Tf("PAR2 article %d is already in generation %d and cannot be reposted any higher.\n",
+				it.Index, it.Gen))
 		}
 	}
-	fmt.Fprint(os.Stderr, i18n.Tf("%d segments and %d PAR2 articles will be reposted under gen 1\n",
+	if len(segs) == 0 && len(pars) == 0 {
+		cli.Die(i18n.T("Every lost article is already in generation %d, so none can be reposted."), source.MaxGen)
+	}
+	fmt.Fprint(os.Stderr, i18n.Tf("%d segments and %d PAR2 articles will be reposted one generation higher.\n",
 		len(segs), len(pars)))
 	if pars == nil && len(segs) > 0 {
 		fmt.Fprintln(os.Stderr, i18n.T("PAR2 stays untouched and will not be recomputed."))
 	}
 	if *dry {
 		for _, i := range rep.SegmentsLost {
-			fmt.Print(i18n.Tf("  segment %d → %s\n", i, tok.SegmentID(i, 1)))
+			if gen, ok := segs[int(i)]; ok {
+				fmt.Print(i18n.Tf("  segment %d → %s\n", i, tok.SegmentID(i, gen)))
+			}
 		}
 		for _, j := range rep.PAR2Lost {
-			fmt.Print(i18n.Tf("  PAR2 %d → %s\n", j, tok.PAR2ID(j, 1)))
+			if gen, ok := pars[int(j)]; ok {
+				fmt.Print(i18n.Tf("  PAR2 %d → %s\n", j, tok.PAR2ID(j, gen)))
+			}
 		}
 		return
 	}

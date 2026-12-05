@@ -31,3 +31,17 @@ func (rs Ranges) Count() int {
 	}
 	return n
 }
+
+// Indexes unfolds the runs into ascending indexes.
+func (rs Ranges) Indexes() []uint64 {
+	if len(rs) == 0 {
+		return nil
+	}
+	idx := make([]uint64, 0, rs.Count())
+	for _, r := range rs {
+		for i := r.From; i <= r.To; i++ {
+			idx = append(idx, i)
+		}
+	}
+	return idx
+}

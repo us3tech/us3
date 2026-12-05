@@ -18,13 +18,18 @@ func cmdCheck(args []string) {
 	acc := cli.AccessFlags(fs)
 	workers := fs.Int("workers", 8, i18n.T("concurrent connections"))
 	verbose := fs.Bool("v", false, i18n.T("list each missing article individually"))
+	bodies := fs.Bool("bodies", false, i18n.T("fetch every article's body instead of a sample"))
 	fs.Parse(args)
 	tok := cli.MustToken(fs.Arg(0))
 	acc.Resolve()
 
 	last := time.Now()
+	sample := 0.0
+	if *bodies {
+		sample = 1
+	}
 	rep, err := health.Check(context.Background(), health.Options{
-		Token: tok, Workers: *workers,
+		Token: tok, Workers: *workers, Sample: sample,
 		Dial: func() (*nntp.Conn, error) { return acc.DialRead() },
 		Progress: func(done, total int) {
 			if time.Since(last) < 300*time.Millisecond && done != total {
@@ -44,6 +49,11 @@ func cmdCheck(args []string) {
 		fmt.Print(i18n.Tf(" + %d PAR2 articles", rep.PAR2Parts))
 	}
 	fmt.Print(i18n.Tf(" in %s\n", rep.Duration.Round(time.Second)))
+
+	fmt.Print(i18n.Tf("bodies       %d checked\n", rep.BodiesChecked))
+	if rep.Escalated {
+		fmt.Println(i18n.T("The server reports articles whose body is gone; every body was fetched."))
+	}
 
 	if len(rep.Repaired) > 0 {
 		fmt.Print(i18n.Tf("repaired     %d articles are in a higher generation\n",

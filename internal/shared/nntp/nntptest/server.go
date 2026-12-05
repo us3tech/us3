@@ -26,7 +26,7 @@ import (
 	"github.com/us3tech/us3/internal/shared/nntp"
 )
 
-// Server answers STAT and ARTICLE from the articles it holds.
+// Server answers STAT, HEAD and ARTICLE from the articles it holds.
 type Server struct {
 	ln   net.Listener
 	host string
@@ -34,7 +34,9 @@ type Server struct {
 
 	mu        sync.Mutex
 	have      map[string]string // message ID → article, empty for STAT-only
+	ghosts    map[string]bool   // STAT says 223, everything else 430
 	stats     []string          // every STAT asked, in order
+	heads     []string          // every HEAD asked, in order
 	arts      []string          // every ARTICLE asked, in order
 	failAll   bool
 	authCode  int
@@ -63,7 +65,7 @@ func Start(ids ...string) (*Server, error) {
 		ln.Close()
 		return nil, err
 	}
-	s := &Server{ln: ln, host: host, port: port, have: map[string]string{}}
+	s := &Server{ln: ln, host: host, port: port, have: map[string]string{}, ghosts: map[string]bool{}}
 	s.hold = sync.NewCond(&s.mu)
 	s.Add(ids...)
 	go s.accept()
@@ -101,8 +103,8 @@ func (s *Server) Dial() (*nntp.Conn, error) {
 	return nntp.Dial(s.host, s.port, false, 5*time.Second, nil)
 }
 
-// Add records message IDs that exist but carry no body — enough for STAT,
-// not for ARTICLE.
+// Add records message IDs that exist but carry no body — enough for STAT
+// and HEAD, not for ARTICLE. This is the case in which HEAD lies too.
 func (s *Server) Add(ids ...string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -110,6 +112,17 @@ func (s *Server) Add(ids ...string) {
 		if _, ok := s.have[id]; !ok {
 			s.have[id] = ""
 		}
+	}
+}
+
+// Ghost records IDs for which STAT answers 223 while HEAD and ARTICLE answer
+// 430 — an article whose body is gone but whose index entry remains.
+// A ghost is not held, so Has stays false.
+func (s *Server) Ghost(ids ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range ids {
+		s.ghosts[id] = true
 	}
 }
 
@@ -131,11 +144,13 @@ func (s *Server) Has(id string) bool {
 	return ok
 }
 
+// Remove forgets the IDs entirely, ghosts included.
 func (s *Server) Remove(ids ...string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, id := range ids {
 		delete(s.have, id)
+		delete(s.ghosts, id)
 	}
 }
 
@@ -173,6 +188,13 @@ func (s *Server) Stats() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.stats...)
+}
+
+// Heads returns every message ID a HEAD was sent for, in order.
+func (s *Server) Heads() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.heads...)
 }
 
 // Fetched returns every message ID whose article was asked for, present or
@@ -239,6 +261,8 @@ func (s *Server) serve(c net.Conn) {
 			}
 		case "STAT":
 			fmt.Fprint(c, s.statusFor(rest))
+		case "HEAD":
+			s.writeHead(c, rest)
 		case "ARTICLE":
 			s.writeArticle(c, rest)
 		case "POST":
@@ -269,10 +293,41 @@ func (s *Server) statusFor(id string) string {
 	if s.failAll {
 		return "503 internal fault\r\n"
 	}
-	if _, ok := s.have[id]; ok {
+	_, held := s.have[id]
+	if held || s.ghosts[id] {
 		return fmt.Sprintf("223 0 %s article exists\r\n", id)
 	}
 	return fmt.Sprintf("430 no such article %s\r\n", id)
+}
+
+// writeHead answers 221 with the header block of a stored article, or an
+// empty block for an ID added without one.
+func (s *Server) writeHead(c net.Conn, id string) {
+	s.mu.Lock()
+	s.heads = append(s.heads, id)
+	article, ok := s.have[id]
+	fail := s.failAll
+	s.mu.Unlock()
+
+	switch {
+	case fail:
+		fmt.Fprint(c, "503 internal fault\r\n")
+		return
+	case !ok:
+		fmt.Fprintf(c, "430 no such article %s\r\n", id)
+		return
+	}
+	head, _, _ := strings.Cut(strings.ReplaceAll(article, "\r\n", "\n"), "\n\n")
+	fmt.Fprintf(c, "221 0 %s\r\n", id)
+	if article != "" {
+		for _, line := range strings.Split(head, "\n") {
+			if strings.HasPrefix(line, ".") {
+				line = "." + line
+			}
+			fmt.Fprintf(c, "%s\r\n", line)
+		}
+	}
+	fmt.Fprint(c, ".\r\n")
 }
 
 // writeArticle sends a multi-line block, dot-stuffed and dot-terminated as

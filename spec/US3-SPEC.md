@@ -298,11 +298,11 @@ noch lebt. Deshalb enthält jede ID-Ableitung ein **Generations-Byte**
 - **Repair:** Ein verlorenes Segment `i` wird bytegleich rekonstruiert
   (aus PAR2) und unter `gen(i) + 1` neu gepostet. Nur das betroffene
   Segment wechselt die Generation; es wird kein Zustand gespeichert.
-- **Reader:** Liefert `ARTICLE`/`STAT` für `(i, gen)` ein 430 (nicht
-  vorhanden), probiert der Reader aufsteigend `gen+1, gen+2, …` bis
-  Erfolg oder bis zum Limit `MAX_GEN` (empfohlen: 8, konfigurierbar).
-  Erst danach gilt das Segment als verloren. Gefundene Generationen
-  SOLLTEN pro Sitzung gecacht werden.
+- **Reader:** Liefert `ARTICLE` (oder `HEAD`; nie `STAT` allein, §7.7)
+  für `(i, gen)` ein 430 (nicht vorhanden), probiert der Reader
+  aufsteigend `gen+1, gen+2, …` bis Erfolg oder bis zum Limit `MAX_GEN`
+  (empfohlen: 8, konfigurierbar). Erst danach gilt das Segment als
+  verloren. Gefundene Generationen SOLLTEN pro Sitzung gecacht werden.
 - Reparierte Segmente MÜSSEN bytegleich zum Original sein (gleicher
   Ciphertext). Es ist verboten, unter einer neuen Generation veränderten
   Inhalt zu posten.
@@ -445,6 +445,19 @@ Abwägung eingestellt wird.
 
 Der RAM-Bedarf wird von `M` *nicht* berührt: Der Recovery-Puffer beträgt
 unabhängig davon `recovery` Prozent von `zipSize`.
+
+### 7.7 Bestandsprüfung
+
+`STAT` und `HEAD` antworten bei manchen Servern aus einem Index, der den Body
+überdauert: Der Artikel wird als vorhanden gemeldet, `ARTICLE` und `BODY`
+liefern dennoch dauerhaft `430`. Ein `223` beweist deshalb nicht, dass der
+Artikel lesbar ist. Die Messung steht in `docs/spike-stat-body.md`.
+
+Ein periodischer Health-Check DARF sich NICHT allein auf `STAT` stützen. Er
+SOLLTE `HEAD` verwenden, das besser, aber nicht ausreichend ist, und
+zusätzlich eine wechselnde Stichprobe der gefundenen Artikel per `ARTICLE`
+oder `BODY` vollständig abrufen. Fehlt in der Stichprobe ein Body, SOLLTE die
+Prüfung für dieses Upload auf alle Artikel ausgeweitet werden.
 
 ---
 

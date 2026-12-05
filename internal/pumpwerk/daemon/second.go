@@ -223,9 +223,7 @@ func (d *Service) secondAttempt(ctx context.Context, a *state.Job, tok token.Tok
 	grace := cfg.Second.Grace()
 	host := cfg.Second.Host
 	began := time.Now()
-	rep, err := health.Check(ctx, health.Options{
-		Token: tok, Workers: cfg.Second.Connections, Dial: dial,
-	})
+	rep, err := d.checkSecondProvider(ctx, a, tok, cfg, dial)
 	if ctx.Err() != nil {
 		return false, false // shut down mid-check: not an attempt
 	}

@@ -191,7 +191,7 @@ func TestCheckJobFindsACompleteUpload(t *testing.T) {
 	if a.Repairable != "source" {
 		t.Errorf("Repairable = %q, expected \"source\"", a.Repairable)
 	}
-	if got, want := len(srv.Stats()), int(tok.NSeg()); got != want {
+	if got, want := len(srv.Heads()), int(tok.NSeg()); got != want {
 		t.Errorf("%d articles asked about, expected %d", got, want)
 	}
 
@@ -689,9 +689,9 @@ func TestAftercareChecksTheSecondToo(t *testing.T) {
 		t.Errorf("first provider: last %v missing %d/%d repairable %q",
 			got.LastCheck, got.SegmentsMissing, got.PAR2Missing, got.Repairable)
 	}
-	if len(sc.first.Stats()) < len(sc.ids) || len(sc.second.Stats()) < len(sc.ids) {
+	if len(sc.first.Heads()) < len(sc.ids) || len(sc.second.Heads()) < len(sc.ids) {
 		t.Errorf("first asked %d times, second %d, want at least %d each",
-			len(sc.first.Stats()), len(sc.second.Stats()), len(sc.ids))
+			len(sc.first.Heads()), len(sc.second.Heads()), len(sc.ids))
 	}
 	for _, ev := range []string{"second_check", "second_problem"} {
 		if !strings.Contains(sc.log.String(), ev) {
@@ -718,7 +718,7 @@ func TestAftercareLeavesAWaitingJobAlone(t *testing.T) {
 	sc := aftercareScene(t, state.SecondWaiting)
 	sc.second.Remove(sc.ids[0])
 	got := sc.check(t)
-	if n := len(sc.second.Stats()); n != 0 {
+	if n := len(sc.second.Heads()); n != 0 {
 		t.Errorf("the second server was asked %d times", n)
 	}
 	if got.SecondState != state.SecondWaiting || !got.SecondTried.IsZero() || !got.SecondLastCheck.IsZero() ||
@@ -755,7 +755,7 @@ func TestAftercareSkipsTheSecondInARoundThatReposted(t *testing.T) {
 	if got.Reposts != 1 || got.SecondState != state.SecondWaiting || !got.SecondLastCheck.IsZero() {
 		t.Errorf("reposts %d state %q last %v", got.Reposts, got.SecondState, got.SecondLastCheck)
 	}
-	if n := len(second.Stats()); n != 0 {
+	if n := len(second.Heads()); n != 0 {
 		t.Errorf("the second server was asked %d times in a round that reposted", n)
 	}
 }

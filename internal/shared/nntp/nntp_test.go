@@ -151,3 +151,31 @@ func TestDialWithoutAHostSaysSo(t *testing.T) {
 		t.Fatalf("got %v, want ErrNoHost", err)
 	}
 }
+
+func TestHeadReadsTheHeaderBlock(t *testing.T) {
+	c := serverReplies(t, "200 welcome", "221 0 <a@b>\r\nFrom: x\r\nSubject: y\r\n.", "223 0 <a@b>")
+	ok, _, err := c.Head("<a@b>")
+	if err != nil || !ok {
+		t.Fatalf("Head = %v, %v", ok, err)
+	}
+	if ok, _, err := c.Stat("<a@b>"); err != nil || !ok {
+		t.Fatalf("command after HEAD: %v, %v (header block not consumed)", ok, err)
+	}
+}
+
+func TestHeadMapsCodes(t *testing.T) {
+	c := serverReplies(t, "200 welcome", "221 0 <a@b>\r\n.")
+	if ok, _, err := c.Head("<a@b>"); !ok || err != nil {
+		t.Errorf("221: %v, %v", ok, err)
+	}
+	c = serverReplies(t, "200 welcome", "430 no")
+	if ok, _, err := c.Head("<a@b>"); ok || err != nil {
+		t.Errorf("430: %v, %v", ok, err)
+	}
+	c = serverReplies(t, "200 welcome", "503 fault")
+	_, _, err := c.Head("<a@b>")
+	var e *Error
+	if !errors.As(err, &e) || e.Code != 503 || e.Op != "HEAD" {
+		t.Errorf("503: %v", err)
+	}
+}

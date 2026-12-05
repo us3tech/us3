@@ -73,12 +73,31 @@ the film shows up in the media server's library.
 
 ### 5.2 First start and password
 
-On a NAS the interface is reachable by everyone on the LAN. When turbine
-runs from the package and no interface password is set, the first page it
-shows asks for one before anything else (my call: a small change in turbine,
-detected through an environment variable the start script sets, e.g.
-`US3_REQUIRE_PASSWORD=1`). The password is entered in the browser, never in
-Package Center.
+On a NAS the interface is reachable by everyone on the LAN, and owners
+often open DSM through a domain of their own that a local DNS points at the
+NAS. turbine refuses such a name while no password is set (DNS-rebinding
+guard, `docs/web-design.md` §6.1), so the tile alone would be refused
+(spike §7.1, 3).
+
+The way in is a key in the tile (spike §7.1, 5):
+
+- `postinst` creates a random 128-bit key once, stores it in
+  `/var/packages/turbine/var/tilekey` (mode 0600) and writes
+  `"url": "/?key=<key>"` with `allUsers: false` into `ui/config`. An upgrade
+  keeps the key. Only DSM administrators see the tile.
+- turbine, started with the key file (an environment variable the start
+  script sets), lets a request carrying the right key through the
+  home-name guard under any name, and answers it with a session cookie
+  and a redirect to the same path without the key, so the key does not
+  stay in the address bar or the history.
+- While no password is set, such a session sees one page only: set the
+  interface password. After that the password is the protection, as
+  everywhere else; the key keeps working as a way in from the tile.
+- A page on another site, rebinding its name to the NAS, does not know the
+  key; the guard stays in force for it.
+
+DSM's own login cannot be reused (spike §7.1, 4). The password is entered
+in the browser, never in Package Center.
 
 ### 5.3 The shared folder for the media server
 
@@ -130,6 +149,54 @@ On the owner's DS920+ (DSM 7, x86_64), with a throwaway package
 
 Installing a package from a file or a new source needs the owner's clicks in
 Package Center; checking the share, the ACL and the mount runs over SSH.
+
+### 7.1 Results (2026-12-05, DSM 7.4-90080 Update 2)
+
+1. **Shared folder: works.** On install DSM created `/volume1/US3spike` with
+   the ACL `us3spike2` read-write, `PlexMediaServer` read-only (`r-x---a-R-c`,
+   inherited by new files), `administrators` full. The package user wrote a
+   file into it; the Plex package listed the folder and added it to a
+   library. An upgrade kept the folder, the file and the ACL. No fallback
+   needed.
+2. **Package source: works over plain `http` with a static file.** Package
+   Center fetches the feed with a GET and query parameters
+   (`arch=geminilake`, `build`, `major`/`minor`/`micro`, `language`,
+   `package_update_channel=beta`, `unique`), ignores them otherwise, then
+   fetches the thumbnail and the `.spk` itself (`mode=install` or
+   `mode=upgrade&pkg_version=<old>`). It installed the unsigned package and
+   offered the update to the next version, showing `changelog`. Two
+   pitfalls: Package Center caches the feed; a changed feed only shows after
+   the source is removed and added again (an update check of an installed
+   package re-reads it). The first feed carried `"beta": true` and showed
+   nothing; whether that or the cache hid it is untested, so the real feed
+   sets `"beta": false` and lets the version carry the pre-release.
+   Fields used: `package, version, dname, desc, maintainer, distributor,
+   thumbnail, thumbnail_retina, link, md5, sha256, size, qinst, qstart,
+   qupgrade, start, thirdparty, beta, changelog`.
+3. **Tile: works, and turbine refuses it.** The `url` tile opens
+   `http://<name DSM was opened with>:8765/`. The owner opens DSM through a
+   domain of their own that a local DNS points at the NAS, a common setup.
+   With no password set, turbine answers only home-network names
+   (`docs/web-design.md` §6.1) and refused it with 421; by the address it
+   opened fine. So the package cannot rely on the home-name rule (§5.2).
+4. **DSM's login is no way in.** DSM's `id` cookie does reach
+   `http://<same name>:<other port>` (not marked Secure), but neither
+   `authenticate.cgi` nor DSM's web API confirms it for a package, and
+   presenting the session from the NAS's own address makes DSM end it as
+   hijacked: the owner was logged out on every probe.
+5. **A key in the tile works.** The package user owns `ui/config`; a start
+   script wrote `"url": "/?key=<random>"` into it, `allUsers: false`, and
+   the tile delivered the key under the owner's domain. A key rewritten on
+   restart was delivered five seconds later: DSM reads the file on every
+   click, no reload needed. DSM's own apps open the same way, with an
+   authentication parameter in the URL.
+
+A changed feed reached Package Center only after the source was removed and
+added again; on its own DSM re-read it after about two hours. Releases
+therefore show up with a delay, which is acceptable.
+
+Build note: an `.spk` packed with macOS `tar` carries `com.apple.provenance`
+xattrs that DSM's tar warns about; `build/release` writes the archive in Go.
 
 ## 8. Left to the builder
 

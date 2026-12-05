@@ -301,18 +301,18 @@ func TestConfirmationConfirmsWhenAllAreThere(t *testing.T) {
 	if got.SecondState != state.SecondOK || !got.SecondConfirmed.Equal(t0.Add(15*time.Minute)) || got.SecondMissing != 0 {
 		t.Errorf("state %q confirmed %v missing %d", got.SecondState, got.SecondConfirmed, got.SecondMissing)
 	}
-	if n := len(sc.first.Stats()); n != 0 {
+	if n := len(sc.first.Heads()); n != 0 {
 		t.Errorf("the first server was asked %d times", n)
 	}
-	if n := len(sc.second.Stats()); n < len(sc.ids) {
+	if n := len(sc.second.Heads()); n < len(sc.ids) {
 		t.Errorf("the second server was asked %d times, want at least %d", n, len(sc.ids))
 	}
 	if !strings.Contains(sc.log.String(), "second_check") || !strings.Contains(sc.log.String(), "second_confirmed") {
 		t.Errorf("log: %s", sc.log)
 	}
-	asked := len(sc.second.Stats())
+	asked := len(sc.second.Heads())
 	sc.round(t, 2*time.Hour)
-	if len(sc.second.Stats()) != asked {
+	if len(sc.second.Heads()) != asked {
 		t.Error("a confirmed job was checked again")
 	}
 }
@@ -434,8 +434,8 @@ func TestAWaitingJobFollowsANewHost(t *testing.T) {
 		sc.d.Config().Server.ReadHost: sc.first, secondHost: sc.second, "other.example": other}))
 	withSecond(sc.d, true, "other.example")
 	got := sc.round(t, 15*time.Minute)
-	if len(sc.second.Stats()) != 0 || len(other.Stats()) == 0 {
-		t.Errorf("old host asked %d times, new host %d", len(sc.second.Stats()), len(other.Stats()))
+	if len(sc.second.Heads()) != 0 || len(other.Heads()) == 0 {
+		t.Errorf("old host asked %d times, new host %d", len(sc.second.Heads()), len(other.Heads()))
 	}
 	if got.SecondHost != "other.example" || got.SecondState != state.SecondOK {
 		t.Errorf("host %q state %q", got.SecondHost, got.SecondState)
@@ -447,7 +447,7 @@ func TestTheCheckOffChecksNothing(t *testing.T) {
 	withSecond(sc.d, false, secondHost)
 	before, _ := sc.store.Read(sc.job.ID)
 	got := sc.round(t, 25*time.Hour)
-	if len(sc.first.Stats())+len(sc.second.Stats()) != 0 {
+	if len(sc.first.Heads())+len(sc.second.Heads()) != 0 {
 		t.Error("a server was asked with the check off")
 	}
 	if got.SecondState != before.SecondState || !got.SecondTried.Equal(before.SecondTried) ||

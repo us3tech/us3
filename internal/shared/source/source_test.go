@@ -558,3 +558,54 @@ func TestLocateFallsBackToGenerationZeroAtOnce(t *testing.T) {
 		t.Errorf("found in generation %d, want 0", gen)
 	}
 }
+
+// STAT answers from the index and says 223 for articles whose body is gone;
+// HEAD does not (Spec §7.7).
+func TestLocateDoesNotTrustAGhost(t *testing.T) {
+	s := newTestSource(t, func(srv *nntptest.Server, tok token.Token) {
+		for gen := uint8(0); gen <= MaxGen; gen++ {
+			srv.Remove(tok.SegmentID(1, gen))
+		}
+		srv.Ghost(tok.SegmentID(1, 0))
+		srv.Add(tok.SegmentID(1, 1))
+	})
+	gen, found, err := s.Locate(Segment, 1)
+	if err != nil || !found || gen != 1 {
+		t.Fatalf("got (%d, %v, %v), want (1, true, nil)", gen, found, err)
+	}
+
+	only := newTestSource(t, func(srv *nntptest.Server, tok token.Token) {
+		for gen := uint8(0); gen <= MaxGen; gen++ {
+			srv.Remove(tok.SegmentID(1, gen))
+		}
+		srv.Ghost(tok.SegmentID(1, 0))
+	})
+	if _, found, err := only.Locate(Segment, 1); err != nil || found {
+		t.Fatalf("ghost only: found=%v err=%v, want not found", found, err)
+	}
+}
+
+// Locate stops at the lowest generation HEAD knows; a repost needs the
+// highest, or it posts under an ID the server already holds (Spec §6).
+func TestHighestFindsTheTopGenerationHeadKnows(t *testing.T) {
+	srv, tok, _ := serve(t, 300_000)
+	c, err := srv.Dial()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	srv.Add(tok.SegmentID(1, 1), tok.SegmentID(1, 3))
+
+	s := New(tok, c)
+	if gen, ok, err := s.Highest(Segment, 1); err != nil || !ok || gen != 3 {
+		t.Errorf("Highest = %d/%v/%v; want generation 3", gen, ok, err)
+	}
+	srv.Remove(tok.SegmentID(2, 0))
+	if gen, ok, err := s.Highest(Segment, 2); err != nil || ok {
+		t.Errorf("Highest = %d/%v/%v; want nothing found", gen, ok, err)
+	}
+	srv.FailAll(true)
+	if _, _, err := s.Highest(Segment, 1); err == nil {
+		t.Error("a server fault came back as an answer")
+	}
+}

@@ -134,6 +134,9 @@ type checkOpts struct {
 	// confirm checks a second provider whose confirmation still waits, as an
 	// attempt with its grace.
 	confirm bool
+	// widen lets the first provider's check fetch every body once its sample
+	// misses one, even with AutoRepost off: someone asked for this check.
+	widen bool
 }
 
 // by is who a deferred repost under o belongs to (state.Job.RepostBy).
@@ -216,9 +219,12 @@ func (d *Service) checkJob(ctx context.Context, a *state.Job, o checkOpts) error
 // checkFirst checks the first provider and decides the repost: only the
 // first provider's finding counts for that (§3).
 func (d *Service) checkFirst(ctx context.Context, a *state.Job, tok token.Token, cfg config.Config, o checkOpts) error {
-	rep, err := health.Check(ctx, health.Options{
+	// Without a repost to follow, widening a missed sample only downloads a
+	// known loss's whole upload again every round.
+	narrow := !o.widen && !o.manual && !cfg.Aftercare.AutoRepost
+	rep, err := d.check(ctx, health.Options{
 		Token: tok, Workers: cfg.Server.Connections,
-		Dial: d.readConn(cfg),
+		Dial: d.readConn(cfg), Sample: d.bodySample, NoEscalate: narrow,
 	})
 	// `err` MUST be checked before any access to `rep`: on abort or error,
 	// Check returns a zero report, and `Report{}.Complete()` then reports
@@ -230,19 +236,38 @@ func (d *Service) checkFirst(ctx context.Context, a *state.Job, tok token.Token,
 		return err
 	}
 
+	// A sample that may not widen hits a random part of a known loss, or
+	// misses a lost body altogether: taken as the finding, it would change
+	// the fingerprint every round and void an acknowledgement. It only adds
+	// what the job does not know yet; a widened check or a repost clears.
+	known := false
+	if narrow && a.FindingsKnown {
+		rep, err = rep.With(tok, a.LostSegments.Indexes(), a.LostPAR2.Indexes())
+		if err != nil {
+			return err
+		}
+		known = len(rep.SegmentsLost) == a.LostSegments.Count() && len(rep.PAR2Lost) == a.LostPAR2.Count()
+	}
+
 	a.LastCheck = time.Now().UTC()
-	a.SegmentsMissing = len(rep.SegmentsLost)
-	a.PAR2Missing = len(rep.PAR2Lost)
-	a.Repairable = d.repairState(a, rep)
-	a.LostSegments, a.LostPAR2 = state.RangesOf(rep.SegmentsLost), state.RangesOf(rep.PAR2Lost)
-	a.CushionLost, a.CushionLeft = rep.LostBlocks, rep.RecoveryBlocks-rep.LostRecoveryBlocks
-	a.FindingsKnown = true
+	// Repairable too stays as it was: it is part of the fingerprint.
+	if !known {
+		a.SegmentsMissing = len(rep.SegmentsLost)
+		a.PAR2Missing = len(rep.PAR2Lost)
+		a.Repairable = d.repairState(a, rep)
+		a.LostSegments, a.LostPAR2 = state.RangesOf(rep.SegmentsLost), state.RangesOf(rep.PAR2Lost)
+		a.CushionLost, a.CushionLeft = rep.LostBlocks, rep.RecoveryBlocks-rep.LostRecoveryBlocks
+		a.FindingsKnown = true
+	}
 	if rep.Complete() {
 		// Nothing left that a failed repost would have had to post.
 		a.RepostDue, a.RepostBy, a.RepostError = false, "", ""
 	}
 	if err := d.save(a); err != nil {
 		return err
+	}
+	if rep.Incomplete {
+		d.log.Info("aftercare: sample found missing bodies; not widened", "id", a.ID)
 	}
 
 	if rep.Complete() {
@@ -311,9 +336,7 @@ func (d *Service) checkSecond(ctx context.Context, a *state.Job, tok token.Token
 	}
 	host := cfg.Second.Host
 	began := time.Now()
-	rep, err := health.Check(ctx, health.Options{
-		Token: tok, Workers: cfg.Second.Connections, Dial: dial,
-	})
+	rep, err := d.checkSecondProvider(ctx, a, tok, cfg, dial)
 	if ctx.Err() != nil {
 		return nil // shut down mid-check: no finding
 	}
@@ -340,6 +363,39 @@ func (d *Service) checkSecond(ctx context.Context, a *state.Job, tok token.Token
 		}
 	}
 	return nil
+}
+
+// checkSecondProvider checks the second provider without widening a missed
+// sample: its finding never triggers a repost, so a full download would buy
+// nothing (docs/pumpwerk-second-provider-design.md §3).
+func (d *Service) checkSecondProvider(ctx context.Context, a *state.Job, tok token.Token,
+	cfg config.Config, dial func() (*nntp.Conn, error)) (health.Report, error) {
+
+	rep, err := d.check(ctx, health.Options{
+		Token: tok, Workers: cfg.Second.Connections, Dial: dial, Sample: d.bodySample,
+		NoEscalate: true,
+	})
+	if err != nil {
+		return rep, err
+	}
+	if rep.Incomplete {
+		d.log.Info("second_check: sample found missing bodies; not widened",
+			"id", a.ID, "host", cfg.Second.Host)
+	}
+	return d.knownSecond(a, tok, rep)
+}
+
+// knownSecond merges a second-provider finding into the loss the job
+// already knows there, as checkFirst does for a sample that may not widen:
+// the second provider never widens, so a sample alone would make
+// SecondMissing, and with it the fingerprint, change every round. A
+// confirmation is left alone: while the job waits, articles still arrive
+// and an earlier miss must be able to clear.
+func (d *Service) knownSecond(a *state.Job, tok token.Token, rep health.Report) (health.Report, error) {
+	if !a.SecondFindingsKnown || a.SecondState == state.SecondWaiting {
+		return rep, nil
+	}
+	return rep.With(tok, a.SecondLostSegments.Indexes(), a.SecondLostPAR2.Indexes())
 }
 
 // claimRepost marks the repost as running under the lock next takes, so a
@@ -459,20 +515,27 @@ func (d *Service) mayRepostAs(a *state.Job, cfg config.Config, o checkOpts) erro
 func (d *Service) repost(ctx context.Context, a *state.Job, tok token.Token,
 	rep health.Report, cfg config.Config) error {
 
-	// Every missing article goes out one generation higher (Spec §6).
-	segs := map[int]uint8{}
-	for _, i := range rep.SegmentsLost {
-		segs[int(i)] = 1
+	plan := rep.Repost()
+	segs, pars := plan.Segments, plan.PAR2
+	if len(plan.Stuck) > 0 {
+		d.log.Warn("repost: articles lost in the last generation", "id", a.ID,
+			"articles", len(plan.Stuck), "generation", source.MaxGen)
 	}
-	var pars map[int]uint8
-	if len(rep.PAR2Lost) > 0 {
-		pars = map[int]uint8{}
-		for _, j := range rep.PAR2Lost {
-			pars[int(j)] = 1
+	rescue := a.Repairable != "source"
+	if rescue {
+		pars = nil // a rescue posts no PAR2
+	}
+	stuck := 0
+	for _, it := range plan.Stuck {
+		if !rescue || it.Kind == source.Segment {
+			stuck++
 		}
 	}
-
-	if a.Repairable != "source" {
+	if stuck > 0 && len(segs) == 0 && len(pars) == 0 {
+		return errors.New(i18n.Tf("Every lost article is already in generation %d, so none can be reposted.",
+			source.MaxGen))
+	}
+	if rescue {
 		return d.rescueAndRepost(ctx, a, tok, segs, cfg)
 	}
 

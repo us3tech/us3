@@ -89,7 +89,7 @@ type Source struct {
 
 	// Counters, updated under mu. Read them once the work is done.
 	Fetched int
-	Probes  int // STAT/ARTICLE requests sent, including failed attempts
+	Probes  int // HEAD/ARTICLE requests sent, including failed attempts
 }
 
 type key struct {
@@ -166,6 +166,9 @@ func (s *Source) rememberMissing(k Kind, i uint64) {
 // Locate searches for the generation an article lives under. The second
 // return value is false if nothing was found up to MaxGen.
 //
+// It asks with HEAD, not STAT: STAT answers from the index and says 223
+// for articles whose body is gone (Spec §7.7).
+//
 // The search starts at the last generation found, so a second access
 // doesn't repeat every earlier failed attempt.
 func (s *Source) Locate(k Kind, i uint64) (uint8, bool, error) {
@@ -183,7 +186,7 @@ func (s *Source) Locate(k Kind, i uint64) (uint8, bool, error) {
 		search := func(from, to uint8) error {
 			for gen = from; gen <= to; gen++ {
 				s.probe()
-				ok, _, err := c.Stat(s.ID(k, i, gen))
+				ok, _, err := c.Head(s.ID(k, i, gen))
 				if err != nil {
 					if isTransport(err) {
 						// The connection is gone, not the article.
@@ -226,6 +229,40 @@ func (s *Source) Locate(k Kind, i uint64) (uint8, bool, error) {
 	// search started from, so an empty result really is a loss (Spec §8.1).
 	s.rememberMissing(k, i)
 	return 0, false, nil
+}
+
+// Highest asks HEAD for the highest generation the server knows an article
+// under, body or not. Locate stops at the lowest; a repost of a body-less
+// article needs the highest, or it posts under an ID the server already holds
+// and rejects (Spec §6).
+func (s *Source) Highest(k Kind, i uint64) (uint8, bool, error) {
+	var (
+		gen   uint8
+		found bool
+	)
+	err := s.conns.Do(func(c *nntp.Conn) error {
+		found = false
+		for g := int(s.MaxGen); g >= 0; g-- {
+			gen = uint8(g)
+			s.probe()
+			ok, _, err := c.Head(s.ID(k, i, gen))
+			if err != nil {
+				if isTransport(err) {
+					return err
+				}
+				return fmt.Errorf("%s: %w", i18n.Tf("%s %d, gen %d", k, i, gen), err)
+			}
+			if ok {
+				found = true
+				return nil
+			}
+		}
+		return nil
+	})
+	if err != nil || !found {
+		return 0, false, err
+	}
+	return gen, true, nil
 }
 
 // Get fetches an article and decodes it. If the known generation is

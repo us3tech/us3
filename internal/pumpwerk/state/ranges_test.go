@@ -75,3 +75,13 @@ func TestTheAftercareFindingsSurviveARead(t *testing.T) {
 		t.Errorf("read %+v,\nwritten %+v", b, a)
 	}
 }
+
+func TestRangesIndexesUnfold(t *testing.T) {
+	idx := []uint64{1, 2, 3, 7, 9, 10}
+	if got := RangesOf(idx).Indexes(); !reflect.DeepEqual(got, idx) {
+		t.Errorf("Indexes = %v, expected %v", got, idx)
+	}
+	if got := Ranges(nil).Indexes(); got != nil {
+		t.Errorf("Indexes of nil = %v, expected nil", got)
+	}
+}
