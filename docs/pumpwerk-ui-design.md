@@ -152,7 +152,10 @@ pmpwrk has no switch for plain connections — and logs in with what the form
 holds, without saving it. The answer is quoted as the server gave it, never
 the credentials. A server without TLS on that port gets pmpwrk's own
 sentence ("The server does not offer TLS on this port.") instead of
-turbine's hint at an SSL switch pmpwrk does not have.
+turbine's hint at an SSL switch pmpwrk does not have. With script the
+result is shown in the card in place, as turbine's
+([web-design.md](web-design.md) §4), and a password typed for the test
+stays in its field for the save.
 
 **When a change applies** — said as a hint at each field:
 

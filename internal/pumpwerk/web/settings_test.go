@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 	"github.com/us3tech/us3/internal/pumpwerk/config"
 	"github.com/us3tech/us3/internal/shared/desktop"
 	"github.com/us3tech/us3/internal/shared/nntp"
+	"github.com/us3tech/us3/internal/shared/webui"
 	"github.com/us3tech/us3/internal/shared/webui/auth"
 )
 
@@ -92,6 +94,53 @@ func TestTestConnectionDialsWithTheFormAndWritesNothing(t *testing.T) {
 	}
 	if f.conf() != before {
 		t.Error("testing wrote the file")
+	}
+}
+
+func TestTestConnectionAnswersWithTheResultAlone(t *testing.T) {
+	f := newFixture(t, scene{})
+	before := f.conf()
+	alone := []string{"Accept-Language", "en", "Accept", "application/json"}
+	result := func(resp *http.Response) (webui.TestResult, string) {
+		t.Helper()
+		raw := body(t, resp)
+		if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+			t.Fatalf("content type %q, want JSON:\n%s", ct, raw)
+		}
+		var res webui.TestResult
+		if err := json.Unmarshal([]byte(raw), &res); err != nil {
+			t.Fatalf("%v:\n%s", err, raw)
+		}
+		return res, raw
+	}
+	f.news.RejectAuth(481, "Authentication failed")
+	resp := call(t, f.h, "POST", "/settings/server", with(f.serverForm(), "action", "test", "password", "typed-secret"), alone...)
+	res, raw := result(resp)
+	if resp.StatusCode != http.StatusOK || res.Answer != "login" || res.Error != "" || res.Text == "" {
+		t.Errorf("%d %+v", resp.StatusCode, res)
+	}
+	if strings.Contains(raw, "typed-secret") || strings.Contains(raw, "secret") {
+		t.Error("the result carries a password")
+	}
+	f.news.RejectAuth(0, "")
+	if res, _ := result(call(t, f.h, "POST", "/settings/second", with(f.secondForm(), "action", "test", "secondhost", "127.0.0.1", "secondport", f.port, "seconduser", "poster", "secondpassword", "secret"), alone...)); res.Answer != "ok" {
+		t.Errorf("the second card: %+v", res)
+	}
+	// A form refused before dialling is the card's error, alone too.
+	resp = call(t, f.h, "POST", "/settings/server", with(f.serverForm(), "action", "test", "port", "0", "password", "typed-secret"), alone...)
+	if res, _ := result(resp); resp.StatusCode != http.StatusUnprocessableEntity || res.Error != "invalid" || res.Answer != "" || res.Text == "" {
+		t.Errorf("a refused form: %d %+v", resp.StatusCode, res)
+	}
+	resp = call(t, f.h, "POST", "/settings/server", with(f.serverForm(), "action", "test", "user", "other"), alone...)
+	if res, _ := result(resp); resp.StatusCode != http.StatusUnprocessableEntity || res.Error != "password-again" {
+		t.Errorf("a changed user without a password: %d %+v", resp.StatusCode, res)
+	}
+	if f.conf() != before {
+		t.Error("testing wrote the file")
+	}
+	// Saving still answers as the page does: only a test is sent alone.
+	if resp := call(t, f.h, "POST", "/settings/server", f.serverForm(), alone...); resp.StatusCode != http.StatusSeeOther {
+		t.Errorf("saving answered %d", resp.StatusCode)
 	}
 }
 

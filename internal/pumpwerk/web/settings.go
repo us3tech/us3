@@ -263,7 +263,13 @@ func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
 
 // cardFailed renders the page again with the error at card and the form's
 // values in its fields, so nothing typed is lost — but never a password.
+// A test the script sent gets the error alone, and the password typed in
+// the page stays where it is.
 func (s *Server) cardFailed(w http.ResponseWriter, r *http.Request, card, kind, text string) {
+	if r.PostFormValue("action") == "test" && webui.WantsResult(r) {
+		webui.WriteResult(w, webui.TestResult{Error: kind, Text: text})
+		return
+	}
 	p := s.newPage(r, "settings")
 	v := s.settings(p.Lang)
 	v.overlay(r)
@@ -457,18 +463,20 @@ func (s *Server) testServer(w http.ResponseWriter, r *http.Request, card string,
 	p := s.newPage(r, "settings")
 	v := s.settings(p.Lang)
 	v.overlay(r)
-	answer, result := webui.Classify(err), webui.Explain(p.Lang, err)
+	// The server's line is quoted as it gave it, never the credentials,
+	// even when it repeats them (docs/pumpwerk-ui-design.md §7).
+	hidden := []string{pass}
+	if hideUser {
+		hidden = append(hidden, user)
+	}
+	answer, result := webui.Classify(err), webui.ExplainHiding(p.Lang, err, hidden...)
 	if answer == "notls" {
 		// pmpwrk has no SSL switch to point at: it always posts over TLS.
 		result = i18n.TIn(p.Lang, "The server does not offer TLS on this port.")
 	}
-	// The server's line is quoted as it gave it, never the credentials,
-	// even when it repeats them (docs/pumpwerk-ui-design.md §7).
-	if pass != "" {
-		result = strings.ReplaceAll(result, pass, "********")
-	}
-	if hideUser && user != "" {
-		result = strings.ReplaceAll(result, user, "********")
+	if webui.WantsResult(r) {
+		webui.WriteResult(w, webui.TestResult{Answer: answer, Text: result})
+		return
 	}
 	if card == "second" {
 		v.SecondAnswer, v.SecondResult = answer, result

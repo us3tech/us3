@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -120,6 +121,72 @@ func TestTestConnectionSaysWhatTheServerAnswered(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(f.opts.AccessPath); len(data) != 0 {
 		t.Error("testing wrote the access file")
+	}
+}
+
+// postResult posts form as the page's script does for a test: asking
+// for the result alone.
+func (f *fixture) postResult(path string, form url.Values) (int, webui.TestResult, string) {
+	f.t.Helper()
+	r, _ := http.NewRequest("POST", f.srv.URL+path, strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Accept", "application/json")
+	resp, err := noRedirect.Do(r)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		f.t.Fatalf("content type %q, want JSON:\n%s", ct, raw)
+	}
+	var res webui.TestResult
+	if err := json.Unmarshal(raw, &res); err != nil {
+		f.t.Fatalf("%v:\n%s", err, raw)
+	}
+	return resp.StatusCode, res, string(raw)
+}
+
+func TestTestConnectionAnswersWithTheResultAlone(t *testing.T) {
+	f := newFixture(t)
+	f.news.RejectAuth(481, "Authentication failed")
+	code, res, raw := f.postResult("/settings/news", f.newsForm("test", func(v url.Values) {
+		v.Set("user", "viewer")
+		v.Set("password", "typed-secret")
+	}))
+	if code != http.StatusOK || res.Answer != "login" || res.Error != "" || res.Text == "" {
+		t.Errorf("%d %+v", code, res)
+	}
+	if strings.Contains(raw, "typed-secret") {
+		t.Error("the result carries the password")
+	}
+	f.news.RejectAuth(0, "")
+	if _, res, _ := f.postResult("/settings/news", f.newsForm("test", func(v url.Values) {})); res.Answer != "ok" {
+		t.Errorf("a working server: %+v", res)
+	}
+	// A refused form is the card's error, alone too.
+	code, res, _ = f.postResult("/settings/news", f.newsForm("test", func(v url.Values) { v.Set("connections", "0") }))
+	if code != http.StatusUnprocessableEntity || res.Error != "connections" || res.Answer != "" || res.Text == "" {
+		t.Errorf("a refused form: %d %+v", code, res)
+	}
+	if data, _ := os.ReadFile(f.opts.AccessPath); len(data) != 0 {
+		t.Error("testing wrote the access file")
+	}
+}
+
+// Saving still answers with the page's redirect: only a test is sent alone.
+func TestSavingIgnoresTheRequestForAResult(t *testing.T) {
+	f := newFixture(t)
+	r, _ := http.NewRequest("POST", f.srv.URL+"/settings/news", strings.NewReader(f.newsForm("save", func(v url.Values) {}).Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Accept", "application/json")
+	resp, err := noRedirect.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Errorf("saving answered %d", resp.StatusCode)
 	}
 }
 
@@ -411,6 +478,38 @@ func TestSavingUnderAnEnvironmentLoginWantsThePasswordAgain(t *testing.T) {
 	}
 	if got, _ := library.LoadAccess(f.opts.AccessPath); got.User != "viewer" || got.Pass != "typed" {
 		t.Errorf("access file has %q/%q, want viewer/typed", got.User, got.Pass)
+	}
+}
+
+// A server's line is quoted as it gave it, but never the password it was
+// sent, typed or stored, in the page or in the result alone.
+func TestTestConnectionHidesThePasswordInTheServersAnswer(t *testing.T) {
+	f := newFixture(t)
+	f.opts.Access.User, f.opts.Access.Pass = "viewer", "stored-secret"
+	f.opts.FileAccess = f.opts.Access
+	f.start()
+	for _, pass := range []string{"typed-secret", "stored-secret"} {
+		f.news.RejectAuth(400, "Refused, "+pass+" is not welcome here")
+		form := f.newsForm("test", func(v url.Values) {
+			v.Set("user", "viewer")
+			if pass == "typed-secret" {
+				v.Set("password", pass)
+			}
+		})
+		_, _, page := f.post("/settings/news", form)
+		if !strings.Contains(page, `data-answer="other"`) || !strings.Contains(page, "is not welcome here") {
+			t.Fatalf("%s: the server's line is not quoted:\n%s", pass, page)
+		}
+		if strings.Contains(page, pass) {
+			t.Errorf("the page quotes %s", pass)
+		}
+		_, res, raw := f.postResult("/settings/news", form)
+		if res.Answer != "other" || !strings.Contains(res.Text, "********") {
+			t.Errorf("%s: result %+v", pass, res)
+		}
+		if strings.Contains(raw, pass) {
+			t.Errorf("the result quotes %s", pass)
+		}
 	}
 }
 

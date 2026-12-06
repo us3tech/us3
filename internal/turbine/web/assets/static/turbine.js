@@ -38,17 +38,24 @@ function savePlayer(value) {
 window.turbineOpen = (url) => { location.href = url; };
 
 // The title comes from the link and can be changed before saving
-// (docs/web-design.md §4): fill it in until the viewer types one.
+// (docs/web-design.md §4): it follows the link until the viewer types one
+// of their own. Only a title that differs from the last one filled in
+// counts as typed: one restored by the browser (form restore, the
+// back-forward cache) would otherwise hold on to an older link's title.
 (function () {
   const link = document.getElementById("link");
   const title = document.getElementById("title");
   if (!link || !title) return;
-  let typed = title.value !== "";
-  title.addEventListener("input", () => { typed = title.value !== ""; });
+  const fromLink = () => new URLSearchParams(link.value.trim().split("?")[1] || "").get("t") || "";
+  let filled = "";
+  // A restore can come after this script ran; pageshow follows it.
+  const adopt = () => { if (title.value !== "" && title.value === fromLink()) filled = title.value; };
+  adopt();
+  window.addEventListener("pageshow", adopt);
   link.addEventListener("input", () => {
-    if (typed) return;
-    const query = link.value.trim().split("?")[1] || "";
-    title.value = new URLSearchParams(query).get("t") || "";
+    if (title.value !== "" && title.value !== filled) return;
+    filled = fromLink();
+    title.value = filled;
   });
 })();
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strings"
 	"testing"
 
 	"github.com/us3tech/us3/internal/shared/nntp"
@@ -58,5 +59,17 @@ func TestEveryAnswerHasASentence(t *testing.T) {
 			}
 			seen[s] = true
 		}
+	}
+}
+
+func TestExplainHidingTouchesOnlyTheQuote(t *testing.T) {
+	quoted := &nntp.Error{Op: "AUTHINFO PASS", Code: 400, Line: "no entry for hunter2"}
+	if got := ExplainHiding("en", quoted, "hunter2", ""); strings.Contains(got, "hunter2") || !strings.Contains(got, "no entry for ********") {
+		t.Errorf("quoted answer %q", got)
+	}
+	// A password that is a word of a fixed sentence leaves the sentence whole.
+	login := &nntp.Error{Op: "AUTHINFO PASS", Code: 481, Line: "denied"}
+	if got, want := ExplainHiding("en", login, "wrong"), Explain("en", login); got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

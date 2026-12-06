@@ -26,7 +26,7 @@
   <p class="hint">{{$.T "Applies from the next job; a running upload is not interrupted."}}</p>
   <p class="hint">{{$.T "Block size, PAR2 share, recovery memory, sender, retries, the scripts, the interface's address and the state directory are set in pmpwrk.conf."}}</p>
   <div class="row">
-    <button class="btn btn-outline" name="action" value="test" type="submit">{{$.T "Test connection"}}</button>
+    <button class="btn btn-outline" name="action" value="test" type="submit" data-ended="{{$.T "Your session has ended. Log in again in another tab, then test again."}}" data-failed="{{$.T "The test could not be run. Try again."}}">{{$.T "Test connection"}}</button>
     <button class="btn" name="action" value="save" type="submit">{{$.T "Save"}}</button>
   </div>
 </form>
@@ -40,7 +40,7 @@
   {{template "login" (card $ .SecondLogin)}}
   {{if .SecondAnswer}}<div class="alert{{if ne .SecondAnswer "ok"}} alert-warning{{end}}" data-answer="{{.SecondAnswer}}">{{.SecondResult}}</div>{{end}}
   <div class="row">
-    <button class="btn btn-outline" name="action" value="test" type="submit">{{$.T "Test connection"}}</button>
+    <button class="btn btn-outline" name="action" value="test" type="submit" data-ended="{{$.T "Your session has ended. Log in again in another tab, then test again."}}" data-failed="{{$.T "The test could not be run. Try again."}}">{{$.T "Test connection"}}</button>
     <button class="btn" name="action" value="save" type="submit">{{$.T "Save"}}</button>
   </div>
 </form>

@@ -718,6 +718,8 @@ NNTP_USER/NNTP_PASS, zuletzt aus der access-Datei, die turbine login schreibt.
 	"Start turbine when I log in":                                                              "turbine bei der Anmeldung starten",
 	"Show turbine in the Start menu":                                                           "turbine im Startmenü zeigen",
 	"This could not be changed: %v.":                                                           "Das ließ sich nicht ändern: %v.",
+	"Your session has ended. Log in again in another tab, then test again.":                    "Deine Sitzung ist abgelaufen. Melde dich in einem anderen Tab neu an und teste dann noch einmal.",
+	"The test could not be run. Try again.":                                                    "Der Test ließ sich nicht ausführen. Versuch es noch einmal.",
 	"This could not be changed. Reload the page and try again.":                                "Das ließ sich nicht ändern. Lade die Seite neu und versuch es noch einmal.",
 	"Links do not open with turbine yet.":                                                      "Links öffnen noch nicht mit turbine.",
 	"Open links with turbine":                                                                  "Links mit turbine öffnen",

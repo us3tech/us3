@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/us3tech/us3/internal/shared/nntp"
 	"github.com/us3tech/us3/internal/turbine/status"
 )
 
@@ -41,6 +42,23 @@ func TestStandingNoticesAreToldInPlainWords(t *testing.T) {
 	}
 	if strings.Contains(body, "gone") {
 		t.Error("a raw error reached the page")
+	}
+}
+
+// A server that repeats the password in its refusal must not show it on the
+// status page either.
+func TestANewsServerNoticeHidesThePassword(t *testing.T) {
+	f := newFixture(t)
+	f.opts.Access.User, f.opts.Access.Pass = "viewer", "stored-secret"
+	f.opts.FileAccess = f.opts.Access
+	f.start()
+	f.s.st.Stand("news", status.Notice{Kind: status.NewsServer, Err: &nntp.Error{Op: "AUTHINFO PASS", Code: 400, Line: "stored-secret is not welcome"}})
+	_, body := f.get("/status")
+	if !strings.Contains(body, "is not welcome") {
+		t.Fatalf("the server's line is not quoted:\n%s", body)
+	}
+	if strings.Contains(body, "stored-secret") {
+		t.Error("the status page shows the password")
 	}
 }
 

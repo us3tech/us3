@@ -124,6 +124,58 @@ function copyText(source) {
   }
 })();
 
+// Test connection: the result is shown in place. A page loaded again would
+// empty the password field, which never carries the stored password, and a
+// password typed but not yet saved would have to be typed again. Without
+// script the test posts the card and the page comes back as before.
+(function () {
+  for (const form of document.querySelectorAll("form")) {
+    const test = form.querySelector('button[name="action"][value="test"]');
+    if (!test) continue;
+    form.addEventListener("submit", async (e) => {
+      // Enter in a field submits with the first button, which is the test.
+      if (e.submitter !== test) return;
+      e.preventDefault();
+      const sent = new URLSearchParams(new FormData(form));
+      sent.set("action", "test");
+      const focused = document.activeElement === test;
+      test.disabled = true;
+      let out, problem = "";
+      try {
+        // getAttribute: a button named "action" shadows form.action.
+        const res = await fetch(form.getAttribute("action"), { method: "POST", body: sent, headers: { Accept: "application/json" } });
+        if ((res.headers.get("Content-Type") || "").startsWith("application/json")) out = await res.json();
+        else problem = res.status === 401 ? "session" : "failed";
+      } catch {
+        problem = "failed";
+      }
+      test.disabled = false;
+      // Disabling drops the focus; a keyboard user stays on the button.
+      if (focused) test.focus();
+      // A post of the form would load the page again and empty the password
+      // field: what went wrong is said in the card, every field stays.
+      if (problem) out = { error: problem, text: problem === "session" ? test.dataset.ended : test.dataset.failed };
+      const el = document.createElement("div");
+      el.textContent = out.text;
+      if (out.error) {
+        el.className = "alert alert-error";
+        el.setAttribute("role", "alert");
+        el.dataset.error = out.error;
+      } else {
+        el.className = out.answer === "ok" ? "alert" : "alert alert-warning";
+        el.setAttribute("role", "status");
+        el.dataset.answer = out.answer;
+      }
+      // turbine shows a refused form above the cards, outside the form.
+      document.querySelector('main > [role="alert"][data-error]')?.remove();
+      const before = form.querySelector("[data-answer]");
+      for (const old of form.querySelectorAll("[data-error]")) old.remove();
+      if (before) before.replaceWith(el);
+      else test.closest(".row").before(el);
+    });
+  }
+})();
+
 // The throughput curve (docs/web-design.md §5.3): a new value enters from
 // the right, the curve never rises above a measured one. data-tick is the
 // time between samples, a second unless the page says otherwise.

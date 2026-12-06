@@ -73,7 +73,10 @@ func (s *Server) noticeText(p *page, n status.Notice) string {
 	case status.GiveUp:
 		return i18n.TfIn(p.Lang, "%s cannot be played from %d %% on — the file is incomplete on Usenet.", n.Title, n.Percent)
 	case status.NewsServer:
-		return webui.Explain(p.Lang, n.Err)
+		s.mu.Lock()
+		pass := s.access.Pass
+		s.mu.Unlock()
+		return webui.ExplainHiding(p.Lang, n.Err, pass)
 	case status.Mount:
 		return i18n.TfIn(p.Lang, "Mount folder %s is not available.", n.Folder)
 	}

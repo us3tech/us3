@@ -96,6 +96,10 @@ The status tiles and curve are not generalised here: pmpwrk's header strip
   tools test their connection with them; an app may put its own sentence
   over a kind that does not fit it (pmpwrk's `notls`, since it has no SSL
   switch).
+  A test the script sends asks with `Accept: application/json` and gets
+  `webui.TestResult` alone (`WantsResult`, `WriteResult`); `ui.js` shows it
+  in any form with a `button[name=action][value=test]`, so the typed
+  password is not lost to a page load.
 
 ## 4. What does not change for a user
 

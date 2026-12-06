@@ -8,6 +8,7 @@ import (
 	"github.com/us3tech/us3/internal/pumpwerk/state"
 	"github.com/us3tech/us3/internal/shared/browsertest"
 	"github.com/us3tech/us3/internal/shared/desktop"
+	"github.com/us3tech/us3/internal/shared/i18n"
 	"github.com/us3tech/us3/internal/shared/nzblnk"
 	"github.com/us3tech/us3/internal/shared/token"
 	"github.com/us3tech/us3/internal/shared/webui/auth"
@@ -36,6 +37,80 @@ func TestTheCardsSaveAsTheyChange(t *testing.T) {
 	}
 	if strings.Contains(f.conf(), "Aftercare.AutoRescue") {
 		t.Error("a switch that did not change was written")
+	}
+}
+
+func TestTestingTheConnectionKeepsThePassword(t *testing.T) {
+	f := newFixture(t, scene{})
+	before := f.conf()
+	f.news.RejectAuth(481, "Authentication failed")
+	b := browser(t)
+	b.Open(f.srv.URL + "/settings")
+	b.Fill(`#server input[name="posthost"]`, "127.0.0.1")
+	b.Fill(`#server input[name="user"]`, "someone")
+	b.Fill(`#server input[name="password"]`, "typed-secret")
+	b.Eval(`window.__notReloaded = true`, nil)
+	b.Click(`#server button[value="test"]`)
+	b.WaitFor(`document.querySelector('#server [data-answer="login"]')`)
+	if !b.Truth(`window.__notReloaded`) {
+		t.Error("the test loaded the page again")
+	}
+	if got := b.Text(`document.querySelector('#server [data-answer]').textContent`); got != i18n.TIn("en", "User name or password wrong.") {
+		t.Errorf("result %q", got)
+	}
+	if got := b.Text(`document.querySelector('#server input[name="password"]').value`); got != "typed-secret" {
+		t.Errorf("the typed password is %q after the test, want it kept", got)
+	}
+	// A refused form shows its error in the card, and a later answer
+	// takes its place.
+	b.Fill(`#server input[name="port"]`, "0")
+	b.Click(`#server button[value="test"]`)
+	b.WaitFor(`document.querySelector('#server [data-error="invalid"]')`)
+	b.Fill(`#server input[name="port"]`, f.port)
+	f.news.RejectAuth(0, "")
+	b.Click(`#server button[value="test"]`)
+	b.WaitFor(`document.querySelector('#server [data-answer="ok"]')`)
+	if b.Truth(`document.querySelector('#server [data-error]')`) {
+		t.Error("the earlier error stays beside the new answer")
+	}
+	if got := b.Text(`document.querySelector('#server input[name="password"]').value`); got != "typed-secret" {
+		t.Errorf("the typed password is %q after the second test", got)
+	}
+	if f.conf() != before {
+		t.Error("testing wrote the file")
+	}
+}
+
+// An expired session answers the test with a bare 401: the card says so
+// and keeps every field, the typed password included.
+func TestATestWithoutASessionKeepsTheForm(t *testing.T) {
+	hash, err := auth.Hash("pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newFixture(t, scene{conf: baseConf + "Web.Password = " + hash + "\n"})
+	b := browser(t)
+	b.Open(f.srv.URL + "/settings")
+	b.Fill(`input[name=password]`, "pw")
+	b.Navigates(func() { b.Click(`form button[type=submit]`) })
+	b.WaitFor(`document.querySelector('#server button[value="test"]')`)
+	b.Fill(`#server input[name="user"]`, "someone")
+	b.Fill(`#server input[name="password"]`, "typed-secret")
+	b.Call("Network.clearBrowserCookies", map[string]any{}, nil)
+	b.Eval(`window.__notReloaded = true`, nil)
+	b.Click(`#server button[value="test"]`)
+	b.WaitFor(`document.querySelector('#server [data-error="session"]')`)
+	if !b.Truth(`window.__notReloaded`) {
+		t.Error("the test loaded the page again")
+	}
+	want := i18n.TIn("en", "Your session has ended. Log in again in another tab, then test again.")
+	if got := b.Text(`document.querySelector('#server [data-error]').textContent`); got != want {
+		t.Errorf("notice %q, want %q", got, want)
+	}
+	for field, want := range map[string]string{"user": "someone", "password": "typed-secret"} {
+		if got := b.Text(`document.querySelector('#server input[name="` + field + `"]').value`); got != want {
+			t.Errorf("%s is %q after the test, want %q", field, got, want)
+		}
 	}
 }
 

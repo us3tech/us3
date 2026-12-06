@@ -136,20 +136,28 @@ func (s *Server) news(w http.ResponseWriter, r *http.Request) {
 		Plain: r.PostFormValue("tls") != "on",
 	}
 	v.Host, v.Port, v.User, v.Connections, v.TLS = next.Host, next.Port, next.User, next.Connections, !next.Plain
+	test := r.PostFormValue("action") == "test"
+	alone := test && webui.WantsResult(r)
+	fail := func(kind, msg string) {
+		if alone {
+			webui.WriteResult(w, webui.TestResult{Error: kind, Text: msg})
+			return
+		}
+		s.settingsError(w, p, v, kind, msg)
+	}
 	if next.Host == "" || perr != nil || port < 1 || port > 65535 {
-		s.settingsError(w, p, v, "server", i18n.TIn(p.Lang, "Enter the server's name and a port between 1 and 65535."))
+		fail("server", i18n.TIn(p.Lang, "Enter the server's name and a port between 1 and 65535."))
 		return
 	}
 	if cerr != nil || conns < 1 || conns > 100 {
-		s.settingsError(w, p, v, "connections", i18n.TIn(p.Lang, "Connections must be a number from 1 to 100."))
+		fail("connections", i18n.TIn(p.Lang, "Connections must be a number from 1 to 100."))
 		return
 	}
 	if control(next.Host) || control(next.User) || control(r.PostFormValue("password")) {
-		s.settingsError(w, p, v, "control", i18n.TIn(p.Lang, "A field contains a line break or another control character. Remove it."))
+		fail("control", i18n.TIn(p.Lang, "A field contains a line break or another control character. Remove it."))
 		return
 	}
 
-	test := r.PostFormValue("action") == "test"
 	// The save proper — from here to publishing eff/file — must run whole
 	// against a concurrent save; "test" writes nothing and stays outside
 	// (Task 12 review finding 1).
@@ -171,14 +179,14 @@ func (s *Server) news(w http.ResponseWriter, r *http.Request) {
 		file.Pass, eff.Pass = pass, pass
 	} else {
 		if !strings.EqualFold(next.Host, cur.Host) || next.User != cur.User || weakened {
-			s.settingsError(w, p, v, "password-again", i18n.TIn(p.Lang, "Enter the password again when you change the server, the user or turn SSL off."))
+			fail("password-again", i18n.TIn(p.Lang, "Enter the password again when you change the server, the user or turn SSL off."))
 			return
 		}
 		// The user on the page is the effective one; if the environment or
 		// a flag supplied it, the file's password belongs to another user
 		// and saving would pair the two (final review finding 7).
 		if !test && cur.User != curFile.User {
-			s.settingsError(w, p, v, "password-again", i18n.TIn(p.Lang, "The login in use is not the saved one. Enter the password to save it."))
+			fail("password-again", i18n.TIn(p.Lang, "The login in use is not the saved one. Enter the password to save it."))
 			return
 		}
 		file.Pass, eff.Pass = curFile.Pass, cur.Pass
@@ -190,14 +198,18 @@ func (s *Server) news(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			c.Close()
 		}
-		v.Answer, v.Result = webui.Classify(err), webui.Explain(p.Lang, err)
+		v.Answer, v.Result = webui.Classify(err), webui.ExplainHiding(p.Lang, err, eff.Pass)
+		if alone {
+			webui.WriteResult(w, webui.TestResult{Answer: v.Answer, Text: v.Result})
+			return
+		}
 		p.Data = v
 		s.render(w, http.StatusOK, "settings", p)
 		return
 	}
 
 	if err := library.SaveAccess(s.o.AccessPath, file); err != nil {
-		s.settingsError(w, p, v, "unwritable", i18n.TfIn(p.Lang, "The settings could not be saved: %v.", err))
+		fail("unwritable", i18n.TfIn(p.Lang, "The settings could not be saved: %v.", err))
 		return
 	}
 	// Swap under mu: Close sets closed under it before closing the pool, so

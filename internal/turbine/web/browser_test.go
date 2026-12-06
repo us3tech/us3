@@ -74,19 +74,87 @@ func TestAddingALinkInABrowser(t *testing.T) {
 	}
 }
 
+func TestTheTitleFollowsTheLinkUntilOneIsTyped(t *testing.T) {
+	f := newFixture(t)
+	b := startBrowser(t)
+	b.Open(f.srv.URL + "/")
+	title := func() string { return b.Text(`document.querySelector("#title").value`) }
+	b.Fill("#link", "nzblnk:?t=Alpha&h=x")
+	if got := title(); got != "Alpha" {
+		t.Errorf("title %q after the first link", got)
+	}
+	b.Fill("#link", "nzblnk:?t=Beta&h=x")
+	if got := title(); got != "Beta" {
+		t.Errorf("title %q after another link, want Beta", got)
+	}
+	b.Fill("#title", "My own")
+	b.Fill("#link", "nzblnk:?t=Gamma&h=x")
+	if got := title(); got != "My own" {
+		t.Errorf("a typed title became %q", got)
+	}
+	b.Fill("#title", "")
+	b.Fill("#link", "nzblnk:?t=Delta&h=x")
+	if got := title(); got != "Delta" {
+		t.Errorf("an emptied title stays %q", got)
+	}
+}
+
+// The browser may put both fields back as they were before turbine.js runs
+// (form restore): the title then still belongs to the link. One that does
+// not match the link was typed, and stays.
+func TestARestoredTitleStillFollowsTheLink(t *testing.T) {
+	f := newFixture(t)
+	for _, c := range []struct{ restored, want string }{{"Alpha", "Beta"}, {"Typed once", "Typed once"}} {
+		b := startBrowser(t)
+		// "interactive" comes before the deferred scripts run.
+		b.BeforeEachPage(fmt.Sprintf(`document.addEventListener("readystatechange", () => {
+			if (document.readyState !== "interactive") return;
+			document.getElementById("link").value = "nzblnk:?t=Alpha&h=x";
+			document.getElementById("title").value = %q;
+		})`, c.restored))
+		b.Open(f.srv.URL + "/")
+		b.Fill("#link", "nzblnk:?t=Beta&h=x")
+		if got := b.Text(`document.querySelector("#title").value`); got != c.want {
+			t.Errorf("restored %q: title %q after another link, want %q", c.restored, got, c.want)
+		}
+	}
+}
+
 func TestTestingTheConnectionInABrowser(t *testing.T) {
 	f := newFixture(t)
 	f.news.RejectAuth(481, "Authentication failed")
 	b := startBrowser(t)
+	b.Language("en-US")
 	b.Open(f.srv.URL + "/settings")
+	b.Fill(`#news input[name="host"]`, b.Text(`document.querySelector('#news input[name="host"]').value`))
 	b.Fill(`#news input[name="user"]`, "viewer")
 	b.Fill(`#news input[name="password"]`, "wrong")
-	b.Navigates(func() { b.Click(`#news button[value="test"]`) })
-	if !b.Truth(`document.querySelector('[data-answer="login"]')`) {
-		t.Error("the page does not report the refused login")
+	// As a refused form left it above the cards, from a post without script.
+	b.Eval(`document.querySelector("main").insertAdjacentHTML("afterbegin", '<div class="alert alert-error" role="alert" data-error="server">old</div>')`, nil)
+	b.Eval(`window.__notReloaded = true`, nil)
+	b.Click(`#news button[value="test"]`)
+	b.WaitFor(`document.querySelector('#news [data-answer="login"]')`)
+	if b.Truth(`document.querySelector('main > [data-error]')`) {
+		t.Error("the old error above the cards stays beside the new result")
 	}
-	if b.Text(`document.querySelector('#news input[name="password"]').value`) != "" {
-		t.Error("the password came back into the field")
+	if !b.Truth(`window.__notReloaded`) {
+		t.Error("the test loaded the page again")
+	}
+	if got := b.Text(`document.querySelector('#news [data-answer]').textContent`); got != i18n.TIn("en", "User name or password wrong.") {
+		t.Errorf("result %q", got)
+	}
+	if got := b.Text(`document.querySelector('#news input[name="password"]').value`); got != "wrong" {
+		t.Errorf("the typed password is %q after the test, want it kept", got)
+	}
+	if got := b.Text(`document.querySelector('#news input[name="user"]').value`); got != "viewer" {
+		t.Errorf("the user is %q after the test", got)
+	}
+	// A second test replaces the first result instead of adding one.
+	f.news.RejectAuth(0, "")
+	b.Click(`#news button[value="test"]`)
+	b.WaitFor(`document.querySelector('#news [data-answer="ok"]')`)
+	if n := b.Text(`String(document.querySelectorAll('#news [data-answer]').length)`); n != "1" {
+		t.Errorf("%s results in the card", n)
 	}
 }
 

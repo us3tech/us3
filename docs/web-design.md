@@ -162,8 +162,10 @@ without a password, the notice on the right.
 **Library** (start page)
 
 - A large field "Paste a link" with "Add". The title comes from the link and
-  can be changed before saving. A classic NZBLNK link without a US3 token is
-  declined plainly: "This is not a US3 link."
+  can be changed before saving; it follows each new link until the viewer
+  types one of their own (a title the browser restored that matches the
+  link still counts as taken from it). A classic NZBLNK link without a US3
+  token is declined plainly: "This is not a US3 link."
 - Entries as a table with title and size; folders (from `/` in the title)
   fold open. Per entry: **Rename** and **Remove** (with a confirmation),
   as Lucide icons (ISC) with the words as `aria-label` and tooltip.
@@ -208,8 +210,16 @@ without a password, the notice on the right.
 
 - News server: server, port, SSL, user, password (overwrite only),
   connections. "Test connection" dials and reports success or the server's
-  answer in plain words ("User name or password wrong"). Saving swaps the
-  pool while running.
+  answer in plain words ("User name or password wrong"). With script the
+  test posts the card with `Accept: application/json` and gets the result
+  alone (`{"answer", "text"}`, or `{"error", "text"}` with 422 for a form
+  refused before dialling), shown in the card in place: the page is not
+  loaded again, so a password typed but not yet saved stays in its field.
+  If no result comes back (a session that has ended answers 401), the card
+  says so in a sentence and keeps every field; the form is not posted
+  again. Without script the page comes back as before, its password field
+  empty.
+  Saving swaps the pool while running.
 - Shares: interface port (takes effect after a restart, and says so), mount
   folder (Linux only; checked to exist and be empty), WebDAV on/off.
 - Playback on this device: Playlist (VLC & others), IINA (macOS only),

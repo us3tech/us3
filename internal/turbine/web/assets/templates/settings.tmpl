@@ -18,7 +18,7 @@
     <p class="hint">{{$.T "As many as your account allows at once; turbine uses no more."}}</p></div>
   {{if .Answer}}<div class="alert{{if ne .Answer "ok"}} alert-warning{{end}}" data-answer="{{.Answer}}">{{.Result}}</div>{{end}}
   <div class="row">
-    <button class="btn btn-outline" name="action" value="test" type="submit">{{$.T "Test connection"}}</button>
+    <button class="btn btn-outline" name="action" value="test" type="submit" data-ended="{{$.T "Your session has ended. Log in again in another tab, then test again."}}" data-failed="{{$.T "The test could not be run. Try again."}}">{{$.T "Test connection"}}</button>
     <button class="btn" name="action" value="save" type="submit">{{$.T "Save"}}</button>
   </div>
 </form>

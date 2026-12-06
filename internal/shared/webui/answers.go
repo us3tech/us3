@@ -95,3 +95,20 @@ func Explain(lang string, err error) string {
 	}
 	return i18n.TfIn(lang, "The server answered: %v", err)
 }
+
+// ExplainHiding is Explain with each non-empty secret hidden where the
+// server's own line is quoted: a server may repeat the credentials it was
+// sent (docs/pumpwerk-ui-design.md §7). Only the quote is touched, so a
+// password that is also a word of the sentence leaves the sentence whole.
+func ExplainHiding(lang string, err error, secrets ...string) string {
+	if classify(err) != answerOther {
+		return Explain(lang, err)
+	}
+	quoted := err.Error()
+	for _, sec := range secrets {
+		if sec != "" {
+			quoted = strings.ReplaceAll(quoted, sec, "********")
+		}
+	}
+	return i18n.TfIn(lang, "The server answered: %v", quoted)
+}
