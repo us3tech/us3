@@ -79,11 +79,12 @@ func route(args []string, session bool) (string, []string) {
 }
 
 func usage() {
-	fmt.Fprint(os.Stderr, i18n.Tf(`pmpwrk %s — a media file as an encrypted ZIP stream on Usenet
+	fmt.Fprint(os.Stderr, i18n.Tf(`pmpwrk %s — a media file or folder as an encrypted stream on Usenet
 
   pmpwrk serve  [-c pmpwrk.conf] [-tray|-no-tray] [-no-browser]
                                          queue, resume and API in one process
-  pmpwrk upload [-c pmpwrk.conf] file.mkv  hands the file to the service
+  pmpwrk upload [-c pmpwrk.conf] file.mkv|folder
+                                         hands the file or folder to the service
   pmpwrk pause  [-c pmpwrk.conf]         holds every upload at its next article
   pmpwrk resume [-c pmpwrk.conf]         lets them go on
   pmpwrk check  <token>                  reports what's still on Usenet

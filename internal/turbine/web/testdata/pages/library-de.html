@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>turbine</title>
-<link rel="preload" href="/static/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/Manrope-Variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/ui.css">
 <link rel="stylesheet" href="/static/turbine.css">
@@ -16,63 +16,72 @@
   <span class="brand"><img src="/static/icon.svg" alt="" width="20" height="20">turbine</span>
   <nav class="tabs">
     <a href="/" aria-current="page">Bibliothek</a>
-    <a href="/status">Status</a>
+    <a href="/status">Status<span class="tab-dot" aria-hidden="true"></span><span class="sr-only">Es gibt eine Warnung.</span></a>
     <a href="/settings">Einstellungen</a>
   </nav>
-  <a class="notice-open" href="/settings#protection">Kein Passwort — für jeden im Netz erreichbar</a>
+  <div class="bar-end">
+  <a class="pill pill-warning notice-open" href="/settings#protection" title="Kein Passwort — für jeden im Netz erreichbar"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>Ungeschützt</a>
   
+  </div>
 </header>
 <main>
 
 
 
-<h1>Bibliothek</h1>
+<h1>Was möchtest du schauen?</h1>
 
-<form class="card" method="post" action="/library/add">
-  <div class="field">
-    <label for="link">Link einfügen</label>
-    <input class="input input-large" id="link" name="link" value="" placeholder="nzblnk:?t=…" autocomplete="off" required autofocus>
+<form class="card paste" method="post" action="/library/add">
+  <div class="paste-link"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+    <label class="sr-only" for="link">Link einfügen</label>
+    <input id="link" name="link" value="" placeholder="nzblnk:?t=…" autocomplete="off" required autofocus>
+    <span aria-live="polite"><span class="recognised" data-recognised hidden><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Link erkannt</span></span>
   </div>
-  <div class="row">
-    <div class="grow">
-      <label for="title">Titel</label>
-      <input class="input" id="title" name="title" value="">
-      <p class="hint">Er kommt aus dem Link. Ein Schrägstrich legt ihn in einen Ordner, etwa Movies/Tears of Steel.</p>
-    </div>
+  <div class="paste-row">
+    <label for="title">Ablegen als</label>
+    <div class="paste-title"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg><input id="title" name="title" value=""></div>
     <button class="btn" type="submit">Hinzufügen</button>
   </div>
 </form>
-<div class="card" data-library data-copied="Kopiert" data-failed="Kopieren fehlgeschlagen" data-play-failed="Abspielen fehlgeschlagen">
-  <div class="filter" data-filter hidden><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><input class="input" type="search" aria-label="Filter" placeholder="Filter" autocomplete="off"></div>
-  <ul class="tree"><li><details open><summary>Filme</summary>
-<ul class="tree"><li class="entry" data-path="Filme/Mountain Hike.mkv" data-find="Filme/Mountain Hike"><span class="name">Mountain Hike</span><span class="size num">1,84 GB</span>
-<a class="btn btn-ghost" href="/library/play.m3u?path=Filme%2fMountain%20Hike.mkv" data-play="Filme/Mountain Hike.mkv" aria-label="Abspielen" title="Abspielen"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg></a>
+<p class="hint paste-hint">Er kommt aus dem Link. Ein Schrägstrich legt ihn in einen Ordner, etwa Movies/Tears of Steel.</p>
+<section data-library data-copied="Kopiert" data-failed="Kopieren fehlgeschlagen" data-play-failed="Abspielen fehlgeschlagen">
+  <div class="library-head">
+    <h2>Bibliothek <span class="faint">3 Titel · 2,21 GB</span></h2>
+    <div class="filter" data-filter hidden><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><input class="input" type="search" aria-label="Filter" placeholder="Filter" autocomplete="off"></div>
+  </div>
+  <div class="card list">
+  <ul class="tree"><li><details open><summary class="group"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span class="group-name">Filme</span><span class="faint">2</span></summary>
+<ul class="tree"><li class="entry" data-path="Filme/Mountain Hike.mkv" data-find="Filme/Mountain Hike"><span class="tile hue-1" aria-hidden="true">M</span>
+<div class="meta"><span class="name">Mountain Hike</span><span class="size num">1,84 GB</span></div>
+<div class="actions"><a class="btn btn-ink" href="/library/play.m3u?path=Filme%2fMountain%20Hike.mkv" data-play="Filme/Mountain Hike.mkv" aria-label="Abspielen" title="Abspielen"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg>Abspielen</a>
 <details class="menu" data-copymenu hidden><summary class="btn btn-ghost" aria-haspopup="menu" aria-label="Kopieren" title="Kopieren"><span data-icon><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></span><span data-done hidden><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span></summary>
-<ul class="menu-list"><li><button class="menu-item" type="button" data-copy-dav="Filme/Mountain Hike.mkv">Stream-Link</button></li>
-<li><button class="menu-item" type="button" data-copy-link="Filme/Mountain Hike.mkv">nzblnk-Link</button></li></ul></details>
+<ul class="menu-list"><li><button class="menu-item" type="button" data-copy-dav="Filme/Mountain Hike.mkv">Stream-Link<small>Für VLC, IINA oder Plex</small></button></li>
+<li><button class="menu-item" type="button" data-copy-link="Filme/Mountain Hike.mkv">nzblnk-Link<small>Zum Weitergeben</small></button></li></ul></details>
 <a class="btn btn-ghost" href="/library/rename?path=Filme%2fMountain%20Hike.mkv" aria-label="Umbenennen" title="Umbenennen"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></a>
-<a class="btn btn-ghost" href="/library/remove?path=Filme%2fMountain%20Hike.mkv" aria-label="Entfernen" title="Entfernen"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></a></li><li class="entry" data-path="Filme/Sintel.mkv" data-find="Filme/Sintel"><span class="name">Sintel</span><span class="size num">700 kB</span>
-<a class="btn btn-ghost" href="/library/play.m3u?path=Filme%2fSintel.mkv" data-play="Filme/Sintel.mkv" aria-label="Abspielen" title="Abspielen"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg></a>
+<a class="btn btn-ghost" href="/library/remove?path=Filme%2fMountain%20Hike.mkv" aria-label="Entfernen" title="Entfernen"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></a></div></li><li class="entry" data-path="Filme/Sintel.mkv" data-find="Filme/Sintel"><span class="tile hue-2" aria-hidden="true">S</span>
+<div class="meta"><span class="name">Sintel</span><span class="size num">700 kB</span></div>
+<div class="actions"><a class="btn btn-ink" href="/library/play.m3u?path=Filme%2fSintel.mkv" data-play="Filme/Sintel.mkv" aria-label="Abspielen" title="Abspielen"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg>Abspielen</a>
 <details class="menu" data-copymenu hidden><summary class="btn btn-ghost" aria-haspopup="menu" aria-label="Kopieren" title="Kopieren"><span data-icon><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></span><span data-done hidden><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span></summary>
-<ul class="menu-list"><li><button class="menu-item" type="button" data-copy-dav="Filme/Sintel.mkv">Stream-Link</button></li>
-<li><button class="menu-item" type="button" data-copy-link="Filme/Sintel.mkv">nzblnk-Link</button></li></ul></details>
+<ul class="menu-list"><li><button class="menu-item" type="button" data-copy-dav="Filme/Sintel.mkv">Stream-Link<small>Für VLC, IINA oder Plex</small></button></li>
+<li><button class="menu-item" type="button" data-copy-link="Filme/Sintel.mkv">nzblnk-Link<small>Zum Weitergeben</small></button></li></ul></details>
 <a class="btn btn-ghost" href="/library/rename?path=Filme%2fSintel.mkv" aria-label="Umbenennen" title="Umbenennen"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></a>
-<a class="btn btn-ghost" href="/library/remove?path=Filme%2fSintel.mkv" aria-label="Entfernen" title="Entfernen"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></a></li></ul></details></li>
-<li class="entry" data-path="Tears of Steel.mkv" data-find="Tears of Steel"><span class="name">Tears of Steel</span><span class="size num">365 MB</span>
-<a class="btn btn-ghost" href="/library/play.m3u?path=Tears%20of%20Steel.mkv" data-play="Tears of Steel.mkv" aria-label="Abspielen" title="Abspielen"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg></a>
+<a class="btn btn-ghost" href="/library/remove?path=Filme%2fSintel.mkv" aria-label="Entfernen" title="Entfernen"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></a></div></li></ul></details></li>
+<li class="entry" data-path="Tears of Steel.mkv" data-find="Tears of Steel"><span class="tile hue-0" aria-hidden="true">T</span>
+<div class="meta"><span class="name">Tears of Steel</span><span class="size num">365 MB</span></div>
+<div class="actions"><a class="btn btn-ink" href="/library/play.m3u?path=Tears%20of%20Steel.mkv" data-play="Tears of Steel.mkv" aria-label="Abspielen" title="Abspielen"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg>Abspielen</a>
 <details class="menu" data-copymenu hidden><summary class="btn btn-ghost" aria-haspopup="menu" aria-label="Kopieren" title="Kopieren"><span data-icon><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></span><span data-done hidden><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span></summary>
-<ul class="menu-list"><li><button class="menu-item" type="button" data-copy-dav="Tears of Steel.mkv">Stream-Link</button></li>
-<li><button class="menu-item" type="button" data-copy-link="Tears of Steel.mkv">nzblnk-Link</button></li></ul></details>
+<ul class="menu-list"><li><button class="menu-item" type="button" data-copy-dav="Tears of Steel.mkv">Stream-Link<small>Für VLC, IINA oder Plex</small></button></li>
+<li><button class="menu-item" type="button" data-copy-link="Tears of Steel.mkv">nzblnk-Link<small>Zum Weitergeben</small></button></li></ul></details>
 <a class="btn btn-ghost" href="/library/rename?path=Tears%20of%20Steel.mkv" aria-label="Umbenennen" title="Umbenennen"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></a>
-<a class="btn btn-ghost" href="/library/remove?path=Tears%20of%20Steel.mkv" aria-label="Entfernen" title="Entfernen"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></a></li></ul>
+<a class="btn btn-ghost" href="/library/remove?path=Tears%20of%20Steel.mkv" aria-label="Entfernen" title="Entfernen"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></a></div></li></ul>
   
+  </div>
   <p class="hint">Mediaserver zeigen neue Titel nach ihrem nächsten Scan der Mediathek.</p>
   <dialog class="player" data-player>
     <video controls autoplay playsinline></video>
     <p data-unplayable hidden>Dieser Browser kann diese Datei nicht abspielen. Wähle in den Einstellungen „Playlist“, um sie mit VLC abzuspielen.</p>
     <form method="dialog"><button class="btn btn-outline" type="submit">Schließen</button></form>
   </dialog>
-</div>
+</section>
 </main>
 </body>
 </html>

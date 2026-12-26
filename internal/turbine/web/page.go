@@ -37,6 +37,10 @@ func (p pageState) Protected() bool {
 	return p.s.settings.Password != ""
 }
 
+// Alert puts the dot on the status tab while a warning stands
+// (docs/web-design.md §4).
+func (p pageState) Alert(tab string) bool { return tab == "status" && len(p.s.st.Standing()) > 0 }
+
 func (s *Server) newPage(r *http.Request, tab string) *page { return s.ui.NewPage(r, tab) }
 
 func (s *Server) render(w http.ResponseWriter, code int, name string, p *page) {

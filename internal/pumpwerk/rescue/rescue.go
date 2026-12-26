@@ -53,7 +53,7 @@ func segments(ctx context.Context, src *source.Source, tok token.Token,
 		return nil, errors.New(i18n.T("the upload has no PAR2 set"))
 	}
 	blockLen := tok.BlockLen()
-	zipSize := tok.ZipSize()
+	zipSize := tok.StreamSize()
 	nSeg := int(tok.NSeg())
 
 	geo, err := par2.NewGeometry(zipSize, blockLen, int(tok.Recovery), targetBlocks)
@@ -138,7 +138,7 @@ func segments(ctx context.Context, src *source.Source, tok token.Token,
 func readPAR2(ctx context.Context, src *source.Source, tok token.Token,
 	targetBlocks int) (par2.Inventory, error) {
 
-	geo, err := par2.NewGeometry(tok.ZipSize(), tok.BlockLen(), int(tok.Recovery),
+	geo, err := par2.NewGeometry(tok.StreamSize(), tok.BlockLen(), int(tok.Recovery),
 		targetBlocks)
 	if err != nil {
 		return par2.Inventory{}, fmt.Errorf("%s: %w", i18n.T("PAR2 geometry"), err)

@@ -37,9 +37,8 @@ type dirNode struct {
 type fileNode struct {
 	fs.Inode
 	sh   *shelf.Shelf
-	name string // for the log, never the token (Spec §9.1)
-	tok  token.Token
-	info shelf.Info
+	path string // for the log, never the token (Spec §9.1)
+	item shelf.Item
 }
 
 var (
@@ -106,41 +105,56 @@ func setAttr(out *fuse.Attr, i shelf.Info) {
 	out.Owner = fuse.Owner{Uid: uint32(os.Getuid()), Gid: uint32(os.Getgid())}
 }
 
-// Lookup always rereads the library: shelf.Lookup would skip that for a
+// errno tells a missing path from one the network could not answer: a
+// folder whose archive cannot be fetched now is no empty folder.
+func errno(event, p string, err error) syscall.Errno {
+	if errors.Is(err, os.ErrNotExist) {
+		return syscall.ENOENT
+	}
+	slog.Warn(event, "entry", p, "err", err)
+	return syscall.EIO
+}
+
+// Lookup always rereads the library: shelf.Resolve would skip that for a
 // name it already knows, and a re-pointed title would keep its old token.
 func (d *dirNode) Lookup(ctx context.Context, name string, out *fuse.EntryOut) (*fs.Inode, syscall.Errno) {
 	d.sh.Refresh()
 	p := join(d.path, name)
-	n, err := d.sh.Lookup(p)
+	it, err := d.sh.Resolve(p)
 	if err != nil {
-		return nil, syscall.ENOENT
+		return nil, errno("entry_open_failed", p, err)
 	}
-	info := d.sh.Info(n)
-	setAttr(&out.Attr, info)
-	if n.IsDir() {
-		out.SetEntryTimeout(dirTimeout)
+	setAttr(&out.Attr, it.Info)
+	out.SetEntryTimeout(dirTimeout)
+	if it.Info.Dir {
 		out.SetAttrTimeout(dirTimeout)
 		child := &dirNode{sh: d.sh, path: p}
 		return d.NewInode(ctx, child, fs.StableAttr{Mode: syscall.S_IFDIR, Ino: ino(p, nil)}), 0
 	}
-	tok := n.Entry.Link.Token
-	out.SetEntryTimeout(dirTimeout)
 	out.SetAttrTimeout(fileTimeout)
-	child := &fileNode{sh: d.sh, name: n.Name, tok: tok, info: info}
-	return d.NewInode(ctx, child, fs.StableAttr{Mode: syscall.S_IFREG, Ino: ino(p, &tok)}), 0
+	child := &fileNode{sh: d.sh, path: p, item: it}
+	return d.NewInode(ctx, child, fs.StableAttr{Mode: syscall.S_IFREG, Ino: ino(p, &it.Token)}), 0
 }
 
 func (d *dirNode) Readdir(ctx context.Context) (fs.DirStream, syscall.Errno) {
-	n, err := d.sh.Lookup(d.path)
-	if err != nil || !n.IsDir() {
-		return nil, syscall.ENOENT
+	it, err := d.sh.Resolve(d.path)
+	if err != nil {
+		return nil, errno("entry_open_failed", d.path, err)
 	}
-	list := make([]fuse.DirEntry, 0, len(n.Children))
-	for _, c := range n.Children {
+	children, err := d.sh.Children(it)
+	if err != nil {
+		return nil, errno("entry_open_failed", d.path, err)
+	}
+	tokens := libraryTokens(it)
+	list := make([]fuse.DirEntry, 0, len(children))
+	for _, c := range children {
 		p := join(d.path, c.Name)
 		e := fuse.DirEntry{Name: c.Name, Mode: syscall.S_IFDIR, Ino: ino(p, nil)}
-		if !c.IsDir() {
-			tok := c.Entry.Link.Token
+		if !c.Dir {
+			tok := it.Token // inside an archive
+			if tokens != nil {
+				tok = tokens[c.Name]
+			}
 			e.Mode, e.Ino = syscall.S_IFREG, ino(p, &tok)
 		}
 		list = append(list, e)
@@ -148,18 +162,34 @@ func (d *dirNode) Readdir(ctx context.Context) (fs.DirStream, syscall.Errno) {
 	return fs.NewListDirStream(list), 0
 }
 
-func (d *dirNode) Getattr(ctx context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
-	n, err := d.sh.Lookup(d.path)
-	if err != nil {
-		return syscall.ENOENT
+// libraryTokens maps the files of a library folder to their tokens by name,
+// so the pairing does not depend on the order Children lists them in; nil
+// for any other folder.
+func libraryTokens(it shelf.Item) map[string]token.Token {
+	if it.Node == nil || !it.Node.IsDir() {
+		return nil
 	}
-	setAttr(&out.Attr, d.sh.Info(n))
+	m := make(map[string]token.Token, len(it.Node.Children))
+	for _, c := range it.Node.Children {
+		if !c.IsDir() {
+			m[c.Name] = c.Entry.Link.Token
+		}
+	}
+	return m
+}
+
+func (d *dirNode) Getattr(ctx context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
+	it, err := d.sh.Resolve(d.path)
+	if err != nil {
+		return errno("entry_open_failed", d.path, err)
+	}
+	setAttr(&out.Attr, it.Info)
 	out.SetTimeout(dirTimeout)
 	return 0
 }
 
 func (f *fileNode) Getattr(ctx context.Context, _ fs.FileHandle, out *fuse.AttrOut) syscall.Errno {
-	setAttr(&out.Attr, f.info)
+	setAttr(&out.Attr, f.item.Info)
 	out.SetTimeout(fileTimeout)
 	return 0
 }
@@ -177,14 +207,14 @@ func (f *fileNode) Open(ctx context.Context, flags uint32) (fs.FileHandle, uint3
 // is how a file ends, and a player would stop there and call it success
 // (Spec §8.2, docs/spike-fehlstellen.md).
 func (f *fileNode) Read(ctx context.Context, _ fs.FileHandle, dest []byte, off int64) (fuse.ReadResult, syscall.Errno) {
-	r, err := f.sh.Reader(f.tok, f.name)
+	r, err := f.sh.ReaderAt(f.item)
 	if err != nil {
-		slog.Warn("entry_open_failed", "entry", f.name, "err", err)
+		slog.Warn("entry_open_failed", "entry", f.path, "err", err)
 		return nil, syscall.EIO
 	}
 	n, err := r.ReadAt(dest, off)
 	if err != nil && !errors.Is(err, io.EOF) {
-		slog.Warn("entry_read_failed", "entry", f.name, "offset", off, "err", err)
+		slog.Warn("entry_read_failed", "entry", f.path, "offset", off, "err", err)
 		return nil, syscall.EIO
 	}
 	return fuse.ReadResultData(dest[:n]), 0

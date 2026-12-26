@@ -361,6 +361,52 @@ func (s *Source) GetPart(k Kind, i uint64) ([]byte, yenc.Part, uint8, error) {
 		i18n.Tf("%s %d in generations %d…%d", k, i, 0, s.MaxGen), lastErr, ErrMissing)
 }
 
+// GetGen fetches an article under exactly one generation and decodes it.
+// Unlike Get it never searches further and leaves the generation cache
+// alone: it is how a check counts the copies of a directory segment (Spec
+// §13.7), where a copy found elsewhere must not stand in for this one. A
+// 430 or a body that does not decode is ErrMissing; a server fault or a
+// broken connection is not.
+func (s *Source) GetGen(k Kind, i uint64, gen uint8) ([]byte, error) {
+	var (
+		data   []byte
+		answer error
+	)
+	err := s.conns.Do(func(c *nntp.Conn) error {
+		data, answer = nil, nil
+		s.probe()
+		_, body, err := c.Article(s.ID(k, i, gen))
+		switch {
+		case err == nil:
+		case isTransport(err):
+			return err
+		case isAbsent(err):
+			answer = fmt.Errorf("%w: %w", err, ErrMissing)
+			return nil
+		default:
+			answer = err
+			return nil
+		}
+		d, _, err := yenc.Decode([]byte(strings.Join(body, "\r\n")))
+		if err != nil {
+			answer = fmt.Errorf("%w: %w", err, ErrMissing)
+			return nil
+		}
+		data = d
+		return nil
+	})
+	if err == nil {
+		err = answer
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", i18n.Tf("%s %d, gen %d", k, i, gen), err)
+	}
+	s.mu.Lock()
+	s.Fetched++
+	s.mu.Unlock()
+	return data, nil
+}
+
 // SegmentFunc matches the signature zipaes.NewReader expects.
 func (s *Source) SegmentFunc() func(i int) ([]byte, error) {
 	return func(i int) ([]byte, error) {

@@ -217,7 +217,7 @@ func postSet(t *testing.T, srv *nntptest.Server, tok token.Token, stream []byte,
 				int64(i)*int64(blockLen)+1, int64(len(stream)), chunk))
 	}
 
-	geo, err := par2.NewGeometry(tok.ZipSize(), blockLen, int(tok.Recovery), targetBlocks)
+	geo, err := par2.NewGeometry(tok.StreamSize(), blockLen, int(tok.Recovery), targetBlocks)
 	if err != nil {
 		t.Fatal(err)
 	}

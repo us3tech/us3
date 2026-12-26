@@ -266,7 +266,8 @@ func TestValueWritesWhatSetReads(t *testing.T) {
 		"Second.Access": "bea:se#cret", "Second.GraceHours": "48",
 		"Upload.Group": "alt.binaries.test", "Upload.From": "probe <probe@example.invalid>",
 		"Upload.BlockSize": "500", "Upload.Recovery": "5", "Upload.Retries": "2", "Upload.MaxRecoveryMB": "512",
-		"Api.Bind": "127.0.0.1:9000", "Api.Token": "t0ken",
+		"Upload.Format": "2",
+		"Api.Bind":      "127.0.0.1:9000", "Api.Token": "t0ken",
 		"Web.Password": "$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$a2V5", "Web.Language": "de",
 		"Desktop.Tray": "no",
 		"Script.Pre":   "/s/pre.sh", "Script.Post": "/s/post.sh", "Script.Notice": "/s/notice.sh", "Script.Timeout": "60",
@@ -490,5 +491,28 @@ func TestLoadRefusesNumbersOutOfTheirRange(t *testing.T) {
 	c, _, err := Load(write(t, "Second.GraceHours = 1\n"))
 	if err != nil || c.Second.GraceHours != 1 {
 		t.Errorf("GraceHours 1 inside the range: %v, %+v", err, c)
+	}
+}
+
+// Upload.Format applies to single files only; a folder is always version 2.
+func TestUploadFormatAcceptsOneAndTwo(t *testing.T) {
+	if f := Defaults().Upload.Format; f != 1 {
+		t.Errorf("default Upload.Format = %d, want 1", f)
+	}
+	for _, want := range []int{1, 2} {
+		c, _, err := Load(write(t, "Upload.Format = "+string(rune('0'+want))+"\n"))
+		if err != nil {
+			t.Fatalf("Upload.Format = %d: %v", want, err)
+		}
+		if c.Upload.Format != want {
+			t.Errorf("Upload.Format = %d read as %d", want, c.Upload.Format)
+		}
+	}
+	for _, bad := range []string{"0", "3", "-1"} {
+		_, _, err := Load(write(t, "Upload.Format = "+bad+"\n"))
+		var inv *Invalid
+		if !errors.As(err, &inv) || inv.Reason != OutOfRange {
+			t.Errorf("Upload.Format = %s: error %v, want a range refusal", bad, err)
+		}
 	}
 }

@@ -95,7 +95,7 @@ func (f *fixture) get(path string, header ...string) (int, string) {
 
 func TestThePagesAnswer(t *testing.T) {
 	f := newFixture(t, "Film")
-	for _, path := range []string{"/", "/status", "/settings", "/static/turbine.css", "/static/fonts/Geist-Variable.woff2"} {
+	for _, path := range []string{"/", "/status", "/settings", "/static/turbine.css", "/static/fonts/Manrope-Variable.woff2"} {
 		if code, _ := f.get(path); code != http.StatusOK {
 			t.Errorf("GET %s: %d", path, code)
 		}

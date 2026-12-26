@@ -147,7 +147,7 @@ func allIDs(t *testing.T, tok token.Token) []string {
 		ids = append(ids, tok.SegmentID(i, 0))
 	}
 	if tok.Recovery > 0 {
-		geo, err := par2.NewGeometry(tok.ZipSize(), tok.BlockLen(), int(tok.Recovery), par2.DefaultTargetBlocks)
+		geo, err := par2.NewGeometry(tok.StreamSize(), tok.BlockLen(), int(tok.Recovery), par2.DefaultTargetBlocks)
 		if err != nil {
 			t.Fatal(err)
 		}

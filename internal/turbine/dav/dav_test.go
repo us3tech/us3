@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,6 +27,8 @@ import (
 	"github.com/us3tech/us3/internal/shared/zipaes"
 	"github.com/us3tech/us3/internal/turbine/library"
 	"github.com/us3tech/us3/internal/turbine/pool"
+	"github.com/us3tech/us3/internal/turbine/shelf"
+	"github.com/us3tech/us3/internal/turbine/stream"
 )
 
 const release = "Mountain.Hike.2026.1080p"
@@ -611,6 +614,345 @@ func TestServeEntryAnswersLikeTheShare(t *testing.T) {
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusNotFound {
 			t.Errorf("GET %s: %d, want 404", p, resp.StatusCode)
+		}
+	}
+}
+
+// archiveFixture serves a library of the v1 release and the version 2 entry
+// "Film"; every open of a volume is counted.
+type archiveFixture struct {
+	srv   *httptest.Server
+	news  *nntptest.Server
+	film  token.Token
+	files map[string][]byte
+	opens *atomic.Int32
+	fs    *FS
+}
+
+func newArchiveFixture(t *testing.T) *archiveFixture {
+	t.Helper()
+	return newArchiveFixtureWith(t, map[string][]byte{
+		"film.mkv":    sourcetest.Data(300_000, 7),
+		"film.nfo":    []byte("A film.\n"),
+		"Subs/de.srt": []byte("1\n00:00:01,000 --> 00:00:02,000\nHallo\n"),
+		"Subs/en.srt": []byte("1\n00:00:01,000 --> 00:00:02,000\nHello\n"),
+		"leer.txt":    nil,
+	}, []string{"Extras"})
+}
+
+func newArchiveFixtureWith(t *testing.T, files map[string][]byte, dirs []string) *archiveFixture {
+	t.Helper()
+	news, err := nntptest.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { news.Close() })
+	film := sourcetest.UploadV2(t, news, files, dirs)
+	clip := sourcetest.Upload(t, news, sourcetest.Data(50_000, 5), "mkv")
+
+	libPath := filepath.Join(t.TempDir(), "library")
+	lines := library.Link{Title: release, Token: clip}.String() + "\n" + library.Link{Title: "Film", Token: film}.String() + "\n"
+	if err := os.WriteFile(libPath, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := pool.New(news.Dial, 4, time.Minute)
+	t.Cleanup(func() { p.Close() })
+	opens := &atomic.Int32{}
+	open := Pooled(p, 0)
+	counted := func(tok token.Token, name string, known *shelf.Known) (shelf.Volume, error) {
+		opens.Add(1)
+		return open(tok, name, known)
+	}
+	fs := NewFS(library.Open(libPath), counted)
+	srv := httptest.NewServer(Handler(fs, ""))
+	t.Cleanup(srv.Close)
+	return &archiveFixture{srv, news, film, files, opens, fs}
+}
+
+func (f *archiveFixture) propfind(t *testing.T, path, depth string) multistatus {
+	t.Helper()
+	return (&fixture{srv: f.srv}).propfind(t, path, depth)
+}
+
+func (m multistatus) hrefs() []string {
+	var out []string
+	for _, r := range m.Responses {
+		out = append(out, r.Href)
+	}
+	return out
+}
+
+func TestPropfindOnAV2EntryListsItsFiles(t *testing.T) {
+	f := newArchiveFixture(t)
+	ms := f.propfind(t, "/Film/", "1")
+	want := []string{"/Film/", "/Film/Extras/", "/Film/Subs/", "/Film/film.mkv", "/Film/film.nfo", "/Film/leer.txt"}
+	if got := ms.hrefs(); !slices.Equal(got, want) {
+		t.Fatalf("PROPFIND /Film/ lists %v, want %v", got, want)
+	}
+	for _, c := range []struct {
+		suffix, length string
+		dir            bool
+	}{
+		{"/Film/", "", true},
+		{"/Film/Subs/", "", true},
+		{"/Film/film.mkv", "300000", false},
+		{"/Film/film.nfo", "8", false},
+		{"/Film/leer.txt", "0", false},
+	} {
+		length, _, dir := ms.find(t, c.suffix)
+		if length != c.length || dir != c.dir {
+			t.Errorf("%s: length %q, collection %v; want %q, %v", c.suffix, length, dir, c.length, c.dir)
+		}
+	}
+	subs := f.propfind(t, "/Film/Subs/", "1")
+	if got := subs.hrefs(); !slices.Equal(got, []string{"/Film/Subs/", "/Film/Subs/de.srt", "/Film/Subs/en.srt"}) {
+		t.Errorf("PROPFIND /Film/Subs/ lists %v", got)
+	}
+	if n := f.opens.Load(); n != 1 {
+		t.Errorf("opened the archive %d times, want once", n)
+	}
+}
+
+// Listing the library is answered from the tokens alone, also where an
+// entry is a folder (Spec §13.8).
+func TestPropfindOnTheLibraryDoesNotOpenArchives(t *testing.T) {
+	f := newArchiveFixture(t)
+	root := f.propfind(t, "/", "1")
+	if _, _, dir := root.find(t, "/Film/"); !dir {
+		t.Error("Film is not a collection")
+	}
+	root.find(t, "/"+release+".mkv")
+	f.propfind(t, "/Film/", "0")
+	req, _ := http.NewRequest("PROPFIND", f.srv.URL+"/Film/", nil)
+	req.Header.Set("Depth", "2") // invalid: x/net answers 400 without listing
+	if resp, err := http.DefaultClient.Do(req); err != nil {
+		t.Fatal(err)
+	} else {
+		resp.Body.Close()
+	}
+	resp, err := http.Head(f.srv.URL + "/Film/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if n := f.opens.Load(); n != 0 || len(f.news.Fetched()) != 0 {
+		t.Errorf("listing opened %d volumes and fetched %d articles, want none", n, len(f.news.Fetched()))
+	}
+}
+
+func TestGetRangeInsideAnArchive(t *testing.T) {
+	f := newArchiveFixture(t)
+	req, _ := http.NewRequest("GET", f.srv.URL+"/Film/film.mkv", nil)
+	req.Header.Set("Range", "bytes=1000-5999")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusPartialContent {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	if !bytes.Equal(body, f.files["film.mkv"][1000:6000]) {
+		t.Error("range bytes differ")
+	}
+	if cr := resp.Header.Get("Content-Range"); cr != "bytes 1000-5999/300000" {
+		t.Errorf("Content-Range %q", cr)
+	}
+}
+
+// A version 2 token carries no extension (Spec §13.1): the type of a file in
+// the archive comes from its own name.
+func TestContentTypeFollowsTheInnerName(t *testing.T) {
+	f := newArchiveFixture(t)
+	for _, c := range []struct{ path, want string }{
+		{"/Film/film.mkv", "video/x-matroska"},
+		{"/Film/Subs/de.srt", stream.MIME("srt")},
+	} {
+		if _, ctype, _ := f.propfind(t, c.path, "0").find(t, c.path); ctype != c.want {
+			t.Errorf("PROPFIND %s: type %q, want %q", c.path, ctype, c.want)
+		}
+		resp, err := http.Head(f.srv.URL + c.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if ct := resp.Header.Get("Content-Type"); resp.StatusCode != http.StatusOK || ct != c.want {
+			t.Errorf("HEAD %s: %d, type %q; want 200, %q", c.path, resp.StatusCode, ct, c.want)
+		}
+	}
+}
+
+func TestUnreachableArchiveIs502(t *testing.T) {
+	f := newArchiveFixture(t)
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	id := f.film.SegmentID(0, 0)
+	art, _ := f.news.Article(id)
+	f.news.Remove(id)
+	status := func(method, path, depth string) int {
+		t.Helper()
+		req, _ := http.NewRequest(method, f.srv.URL+path, nil)
+		if depth != "" {
+			req.Header.Set("Depth", depth)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	for _, c := range []struct{ method, path, depth string }{
+		{"GET", "/Film/film.mkv", ""},
+		{"HEAD", "/Film/Subs/de.srt", ""},
+		{"POST", "/Film/film.nfo", ""},
+		{"PROPFIND", "/Film/", "1"},
+		{"PROPFIND", "/Film/Subs/", "0"},
+	} {
+		if got := status(c.method, c.path, c.depth); got != http.StatusBadGateway {
+			t.Errorf("%s %s: %d, want 502", c.method, c.path, got)
+		}
+	}
+	if got := status("GET", "/Nope.mkv", ""); got != http.StatusNotFound {
+		t.Errorf("a missing path: %d, want 404", got)
+	}
+	if _, _, dir := f.propfind(t, "/", "1").find(t, "/Film/"); !dir {
+		t.Error("the library no longer lists Film as a folder")
+	}
+	if !strings.Contains(logs.String(), "/Film/film.mkv") || strings.Contains(logs.String(), f.film.String()) {
+		t.Errorf("the log should name the entry and never the token:\n%s", logs.String())
+	}
+
+	f.news.Put(id, art)
+	if got := status("GET", "/Film/film.mkv", ""); got != http.StatusOK {
+		t.Errorf("after the repair: %d, want 200", got)
+	}
+}
+
+// hostileFiles are what an uploader could put in a folder to have a browser
+// run it on the web interface's origin, were the type guessed from Go's
+// table or from the content (docs/webdav-design.md §5).
+func hostileFiles() map[string][]byte {
+	page := []byte("<!DOCTYPE html><html><body><script>fetch('/settings')</script></body></html>")
+	return map[string][]byte{
+		"index.html": page,
+		"x.shtml":    page,
+		"b.xhtml":    page,
+		"d.js":       []byte("fetch('/settings')"),
+		"a.svg":      []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>fetch('/settings')</script></svg>`),
+		"page":       page,
+		"Clip.MKV":   sourcetest.Data(20_000, 8),
+	}
+}
+
+// checkFileHeaders fails unless h is what a file's bytes are served with.
+func checkFileHeaders(t *testing.T, what string, h http.Header, ctype string) {
+	t.Helper()
+	if got := h.Get("Content-Type"); got != ctype {
+		t.Errorf("%s: Content-Type %q, want %q", what, got, ctype)
+	}
+	if got := h.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("%s: X-Content-Type-Options %q, want nosniff", what, got)
+	}
+	// A media type stays without the sandbox (stream.FileHeaders).
+	csp := ""
+	if ctype == "application/octet-stream" {
+		csp = "sandbox"
+	}
+	if got := h.Get("Content-Security-Policy"); got != csp {
+		t.Errorf("%s: Content-Security-Policy %q, want %q", what, got, csp)
+	}
+}
+
+func TestAFileInAnArchiveIsNeverServedAsAPage(t *testing.T) {
+	files := hostileFiles()
+	f := newArchiveFixtureWith(t, files, nil)
+	entry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := ServeEntry(w, r, f.fs, strings.TrimPrefix(r.URL.Path, "/")); err != nil {
+			http.NotFound(w, r)
+		}
+	}))
+	defer entry.Close()
+	for name, data := range files {
+		want := "application/octet-stream"
+		if name == "Clip.MKV" {
+			want = "video/x-matroska"
+		}
+		for _, base := range []string{f.srv.URL, entry.URL} {
+			for _, method := range []string{"GET", "HEAD", "POST"} {
+				if method == "POST" && base == entry.URL {
+					continue
+				}
+				req, _ := http.NewRequest(method, base+"/Film/"+name, nil)
+				resp, err := http.DefaultClient.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body, _ := io.ReadAll(resp.Body)
+				resp.Body.Close()
+				what := method + " " + req.URL.Path
+				if base == entry.URL {
+					what = "ServeEntry " + what
+				}
+				if resp.StatusCode != http.StatusOK || method != "HEAD" && !bytes.Equal(body, data) {
+					t.Errorf("%s: %d, %d bytes", what, resp.StatusCode, len(body))
+				}
+				checkFileHeaders(t, what, resp.Header, want)
+			}
+		}
+	}
+}
+
+// Without a type named beforehand ServeContent reads the first bytes to
+// sniff one, and for a file in an archive those are a segment. The page
+// starts behind the filler, in a segment opening the folder did not fetch.
+func TestHeadOfAnExtensionlessFileFetchesNoData(t *testing.T) {
+	files := hostileFiles()
+	files["filler.bin"] = sourcetest.Data(200_000, 9)
+	files["page"] = append(files["page"], bytes.Repeat([]byte(" "), 300_000)...)
+	f := newArchiveFixtureWith(t, files, nil)
+	f.propfind(t, "/Film/", "1")
+	before := len(f.news.Fetched())
+	resp, err := http.Head(f.srv.URL + "/Film/page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("HEAD: %d", resp.StatusCode)
+	}
+	if n := len(f.news.Fetched()) - before; n != 0 {
+		t.Errorf("HEAD fetched %d articles, want none", n)
+	}
+}
+
+// A version 1 entry keeps the type it always had; nosniff is new.
+func TestAV1EntryKeepsItsTypeAndGainsNosniff(t *testing.T) {
+	f := newFixture(t, "")
+	p := pool.New(func() (*nntp.Conn, error) { return f.news.Dial() }, 4, time.Minute)
+	defer p.Close()
+	fs := NewFS(library.Open(f.libPath), Pooled(p, 4))
+	entry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := ServeEntry(w, r, fs, strings.TrimPrefix(r.URL.Path, "/")); err != nil {
+			http.NotFound(w, r)
+		}
+	}))
+	defer entry.Close()
+	for _, base := range []string{f.srv.URL, entry.URL} {
+		for _, method := range []string{"GET", "HEAD"} {
+			req, _ := http.NewRequest(method, base+"/"+release+".mkv", nil)
+			req.Header.Set("Range", "bytes=0-99")
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			checkFileHeaders(t, method+" "+base, resp.Header, "video/x-matroska")
 		}
 	}
 }

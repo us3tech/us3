@@ -69,6 +69,7 @@ make synology   # → bin/turbine-linux-amd64, static
 ```sh
 ./bin/pmpwrk upload film.mkv                # hands the file to the service
 # → us3AewSC91U1_p91E-...
+./bin/pmpwrk upload Holiday.2026/           # a folder: one token for all of it
 
 ./bin/pmpwrk info   <token>                 # stats and message IDs
 ./bin/pmpwrk check  <token>                 # what's still on Usenet?
@@ -80,6 +81,33 @@ make synology   # → bin/turbine-linux-amd64, static
 ./bin/pmpwrk pause                           # hold every upload at its next article
 ./bin/pmpwrk resume                          # let them go on
 ```
+
+### Uploading a folder
+
+`pmpwrk upload` also takes a folder, and a folder dropped into `InDir` is one
+job, just like a file: a film with its subtitles, a season, an audiobook. A
+folder job is always format version 2 (Spec §13): its files go up as one
+encrypted 7z stream, their names encrypted too, and the extensions inside
+do not matter. `Upload.Format` decides only how a single file goes up: `1`
+(the default) is the classic ZIP stream with the extension in the token, `2`
+the 7z stream of a folder with that one file in it.
+
+Left out are symbolic links, special files such as sockets and devices, and
+hidden names: anything beginning with a dot, at every level, such as the
+`.DS_Store` that file managers and copy tools leave behind. The job's page
+says how many entries were left out. A folder that still holds an unfinished
+file (`.part`, `.tmp`, `.filepart`, `.crdownload`, `.!ut`, `.partial`) is
+still arriving: the watcher waits for it, and it cannot be added by hand
+until the transfer is over.
+
+The result is one token and one `nzblnk:` link for the whole folder; the
+link's title is the folder's name, with no extension added. A classic
+downloader gets a `.7z` from the NZB, repairs it through PAR2 and unpacks it
+with the password the NZB carries (`pmpwrk nzb -no-password` leaves it out;
+then 7-Zip asks for it). turbine reads it as a folder (see
+[Folders](#folders) below). A lost article of a folder upload is reposted
+from the unchanged folder, as for a file:
+`pmpwrk repost -file Holiday.2026 <token>`.
 
 ### The service
 
@@ -129,8 +157,8 @@ get rid of it does that in the post-script; the interface is documented in
 The web interface under `http://<host>:8666/` has three pages: **Jobs**
 (the running upload with live progress, the queue to reorder, everything
 finished — cancel, retry, and a copy menu for a finished upload's `nzblnk:`
-link, token and NZB), **Source** (the files in `InDir` with their state,
-manual or automatic) and **Settings**, which writes `pmpwrk.conf` line by
+link, token and NZB), **Source** (the files and folders in `InDir` with
+their state, manual or automatic) and **Settings**, which writes `pmpwrk.conf` line by
 line and leaves comments, order and `${…}` values alone; a value written
 with `${…}` is shown, not changed, and a secret never shows what it
 resolves to. A hand edit wins: the page then writes nothing until pmpwrk is
@@ -229,7 +257,8 @@ all.
 The commands below reach the same library and news server from a terminal:
 
 ```sh
-US3_ACCESS=user:password ./bin/turbine stream -addr :8080 <token>
+US3_ACCESS=user:password ./bin/turbine stream <token>   # http://localhost:8080/
+US3_ACCESS=user:password ./bin/turbine stream -addr 0.0.0.0:8080 <token>   # for the network, without a password
 ./bin/turbine fetch -o film.zip <token>     # everything at once
 ```
 
@@ -297,6 +326,29 @@ through a secret manager); `upload` takes them from the service's `pmpwrk.conf`.
 over separate hosts (`-post-host`, `-read-host`), because providers split them
 that way.
 
+### Folders
+
+A folder upload (format version 2) is one entry in the library like a file,
+named by the link's title with no extension added. The web interface,
+WebDAV and the mount show it as a folder. Listing the library fetches
+nothing; the first look inside fetches the folder's directory — the first
+and the last article, more for a folder with very many entries — and
+turbine keeps it in memory, up to a limit, so the next look usually costs
+nothing; a directory dropped from memory is fetched again. Every
+file in it plays and seeks like a version 1 upload, fetching only what is
+read.
+
+`turbine stream <token>` serves a folder token as a plain list at `/` and
+every file under its path, with range requests. It prints the list's
+address and, when the folder holds exactly one video, that video's address
+as well, ready for a player. `turbine fetch` writes the whole stream as
+`<name>.7z` for 7-Zip.
+
+A lost data article plays as a short glitch, as in version 1. The articles
+of the directory are never filled with zeros: they are posted twice
+(Spec §13.7), and if every copy of one is gone, the folder does not open
+until `pmpwrk repost` has repaired it.
+
 ## Layout
 
 ```
@@ -317,7 +369,7 @@ cmd/us3probe/                   probe for server behavior, not production code
 | `internal/shared/cli` | access, token parsing, and the subcommands both tools carry |
 | `internal/pumpwerk/upload` | ties everything together into one pass |
 | `internal/pumpwerk/health` | inventory: what's missing, can it be recovered from PAR2? |
-| `internal/turbine/stream` | HTTP with range requests, for VLC and Infuse |
+| `internal/turbine/stream` | HTTP with range requests, for VLC and Infuse; a folder as a list |
 | `internal/turbine/library` | the link file, its tree, and the access file |
 | `internal/turbine/pool` | NNTP connections shared by every entry |
 | `internal/turbine/dav` | the library as a read-only WebDAV share |

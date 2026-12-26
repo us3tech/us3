@@ -73,10 +73,12 @@ type careView struct {
 	ID, Name, Reason, Word            string
 	Colour                            daemon.Colour
 	Uploaded, Size, Source, LastCheck string
+	Folder, Skipped                   string // a version 2 job's file count and what it left out
 	Copy                              bool
 
 	Checked bool // a check has been made: strips and cushion exist
 	Scale   string
+	Thin    string // directory segments down to one copy (Spec §13.7)
 	Strips  []careStrip
 	NoPAR2  bool
 	Unknown string // in place of the cushion, for findings of an earlier version
@@ -218,6 +220,18 @@ func (s *Server) careView(lang string, a *state.Job, cfg config.Config) careView
 	if n := a.NSeg + a.NPar2; n > 0 {
 		v.Size = i18n.TfIn(lang, "%s · %s articles", v.Size, grouped(lang, n))
 	}
+	if a.Version() == 2 {
+		v.Folder = i18n.TfIn(lang, "%d files", a.Files)
+		if a.Files == 1 {
+			v.Folder = i18n.TIn(lang, "One file")
+		}
+		switch {
+		case a.Skipped == 1:
+			v.Skipped = i18n.TIn(lang, "One entry was left out: a symbolic link, a special file or a hidden name.")
+		case a.Skipped > 1:
+			v.Skipped = i18n.TfIn(lang, "%d entries were left out: symbolic links, special files or hidden names.", a.Skipped)
+		}
+	}
 	switch a.Repairable {
 	case "source":
 		v.Source = i18n.TIn(lang, "There, unchanged.")
@@ -231,10 +245,18 @@ func (s *Server) careView(lang string, a *state.Job, cfg config.Config) careView
 		v.LastCheck = s.when(a.LastCheck)
 		s.strips(lang, a, cfg, &v)
 		s.cushion(lang, a, &v)
+		switch {
+		case a.DirThin == 1:
+			v.Thin = i18n.TIn(lang, "One directory segment is down to one copy.")
+		case a.DirThin > 1:
+			v.Thin = i18n.TfIn(lang, "%d directory segments are down to one copy.", a.DirThin)
+		}
 	}
 
 	missing := a.SegmentsMissing > 0 || a.PAR2Missing > 0
-	v.Repost = v.Checked && missing && a.Repairable == "source"
+	// A copy needs neither the source nor PAR2, so the button stands for it
+	// whatever became of the source.
+	v.Repost = v.Checked && (missing && a.Repairable == "source" || a.DirThin > 0)
 	v.Rescue = v.Checked && a.SegmentsMissing > 0 && a.Repairable == "par2"
 	v.Check = true
 	v.Ack = c == daemon.Red

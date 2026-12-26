@@ -27,18 +27,48 @@ var catalogDE = map[string]string{
 	"token missing": "Token fehlt",
 
 	// internal/shared/token
-	"no us3 prefix":                         "kein us3-Präfix",
-	"invalid base64":                        "Base64 ungültig",
-	"blob is %d bytes, not 55":              "Blob ist %d Bytes statt 55",
-	"base64 not canonical: want %q, got %q": "Base64 nicht kanonisch: %[1]q erwartet, %[2]q erhalten",
-	"CRC wrong: %08X, want %08X":            "CRC falsch: %08[1]X, erwartet %08[2]X",
-	"unknown version %d":                    "unbekannte Version %d",
-	"blockSize %d out of range 128-1000":    "blockSize %d außerhalb 128–1000",
+	"no us3 prefix":                                    "kein us3-Präfix",
+	"invalid base64":                                   "Base64 ungültig",
+	"blob is %d bytes, not 55":                         "Blob ist %d Bytes statt 55",
+	"base64 not canonical: want %q, got %q":            "Base64 nicht kanonisch: %[1]q erwartet, %[2]q erhalten",
+	"CRC wrong: %08X, want %08X":                       "CRC falsch: %08[1]X, erwartet %08[2]X",
+	"unknown version %d":                               "unbekannte Version %d",
+	"reserved bytes of a version 2 token are not zero": "reservierte Bytes eines Version-2-Tokens sind nicht null",
+	"stream size out of range":                         "Stromgröße außerhalb des Bereichs",
+	"blockSize %d out of range 128-1000":               "blockSize %d außerhalb 128–1000",
 	// Identical in German: names the field, not a phrase to translate.
 	"recovery %d > 100":                                     "recovery %d > 100",
 	"extension %q is not three characters":                  "Endung %q ist nicht dreistellig",
 	"extension %q is not three lowercase letters or digits": "Endung %q besteht nicht aus drei Kleinbuchstaben oder Ziffern",
 	"seed": "Seed",
+
+	// internal/shared/sevenz
+	"a path in the folder is empty":                                 "ein Pfad im Ordner ist leer",
+	"the path %q is not valid UTF-8":                                "der Pfad %q ist kein gültiges UTF-8",
+	"the path %q contains a control character":                      "der Pfad %q enthält ein Steuerzeichen",
+	"the path %q has a level longer than 255 bytes":                 "der Pfad %q hat eine Ebene mit mehr als 255 Bytes",
+	"the path %q contains a backslash":                              "der Pfad %q enthält einen Backslash",
+	"the path %q is not in Unicode normal form NFC":                 "der Pfad %q ist nicht in der Unicode-Normalform NFC",
+	"the path %q has an empty level or a leading or trailing slash": "der Pfad %q hat eine leere Ebene oder einen Schrägstrich am Anfang oder Ende",
+	"the path %q contains . or .. as a level":                       "der Pfad %q enthält . oder .. als Ebene",
+	"the folder holds %d entries, but at most 65535 are allowed":    "der Ordner hat %d Einträge, erlaubt sind höchstens 65535",
+	"the entry %q has a negative size":                              "der Eintrag %q hat eine negative Größe",
+	"the empty folder %q has a size":                                "der leere Ordner %q hat eine Größe",
+	"the path %q appears twice":                                     "der Pfad %q kommt zweimal vor",
+	"the paths %q and %q differ only in case":                       "die Pfade %[1]q und %[2]q unterscheiden sich nur in Groß- und Kleinschreibung",
+	"the empty folder %q contains %q":                               "der leere Ordner %[1]q enthält %[2]q",
+	"the path %q is a file and a folder at once":                    "der Pfad %q ist zugleich Datei und Ordner",
+	"the folder holds no file with content":                         "der Ordner enthält keine Datei mit Inhalt",
+	"the entries are not in archive order":                          "die Einträge stehen nicht in der Reihenfolge des Archivs",
+	"the archive keys are incomplete":                               "die Schlüssel des Archivs sind unvollständig",
+	"the file %q changed its size after the folder was scanned":     "die Datei %q hat nach der Bestandsaufnahme ihre Größe geändert",
+	"%q is not a folder":                                            "%q ist kein Ordner",
+	"%q is not a regular file":                                      "%q ist keine reguläre Datei",
+	"the names %q and %q are the same after Unicode normalization":  "die Namen %[1]q und %[2]q sind nach der Unicode-Normalisierung gleich",
+	"the archive is not what the token describes":                   "das Archiv ist nicht das, was das Token beschreibt",
+	"the archive is not what the token describes: %v":               "das Archiv ist nicht das, was das Token beschreibt: %v",
+	"the block length %d is not a positive multiple of 16":          "die Blocklänge %d ist kein positives Vielfaches von 16",
+	"the directory of the archive cannot be fetched":                "das Verzeichnis des Archivs lässt sich nicht holen",
 
 	// internal/shared/yenc
 	"pcrc32 %q unreadable":                              "pcrc32 %q unlesbar",
@@ -109,26 +139,27 @@ var catalogDE = map[string]string{
 	"%s %d in generations %d…%d": "%[1]s %[2]d in den Generationen %[3]d…%[4]d",
 
 	// internal/shared/cli
-	"host to post to":                    "Host zum Posten",
-	"host to read from":                  "Host zum Lesen",
-	"port":                               "Port",
-	"token: %v":                          "Token: %v",
-	"error":                              "Fehler",
-	"output file (default: <name>.zip)":  "Ausgabedatei (Vorgabe: <name>.zip)",
-	"also fetch the PAR2 files":          "auch die PAR2-Dateien holen",
-	"connection: %v":                     "Verbindung: %v",
-	"segment %d: %v":                     "Segment %[1]d: %[2]v",
-	"\rsegment %d is in generation %d\n": "\rSegment %[1]d liegt in Generation %[2]d\n",
+	"host to post to":   "Host zum Posten",
+	"host to read from": "Host zum Lesen",
+	"port":              "Port",
+	"token: %v":         "Token: %v",
+	"error":             "Fehler",
+	"output file (default: <name>.zip or <name>.7z)":          "Ausgabedatei (Vorgabe: <name>.zip oder <name>.7z)",
+	"also fetch the PAR2 files":                               "auch die PAR2-Dateien holen",
+	"connection: %v":                                          "Verbindung: %v",
+	"segment %d: %v":                                          "Segment %[1]d: %[2]v",
+	"\rsegment %d is in generation %d\n":                      "\rSegment %[1]d liegt in Generation %[2]d\n",
 	"segment %d names begin=%d, that doesn't fit in %d bytes": "Segment %[1]d nennt begin=%[2]d, das passt nicht in %[3]d Bytes",
-	"\r%d/%d segments   ":                   "\r%[1]d/%[2]d Segmente   ",
-	"%d bytes assembled, expected %d":       "%[1]d Bytes zusammengesetzt, erwartet %[2]d",
-	"%s written (%d bytes)\npassword: %s\n": "%[1]s geschrieben (%[2]d Bytes)\nPasswort: %[3]s\n",
-	"PAR2 article %d: %v":                   "PAR2-Artikel %[1]d: %[2]v",
-	"%s (%d bytes, %d articles)\n":          "%[1]s (%[2]d Bytes, %[3]d Artikel)\n",
+	"\r%d/%d segments   ":                                     "\r%[1]d/%[2]d Segmente   ",
+	"%d bytes assembled, expected %d":                         "%[1]d Bytes zusammengesetzt, erwartet %[2]d",
+	"%s written (%d bytes)\npassword: %s\n":                   "%[1]s geschrieben (%[2]d Bytes)\nPasswort: %[3]s\n",
+	"PAR2 article %d: %v":                                     "PAR2-Artikel %[1]d: %[2]v",
+	"%s (%d bytes, %d articles)\n":                            "%[1]s (%[2]d Bytes, %[3]d Artikel)\n",
 
 	// internal/shared/cli (info.go)
 	"version      %d\n":                "Version      %d\n",
 	"file size    %d bytes\n":          "Dateigröße   %d Bytes\n",
+	"stream size  %d bytes\n":          "Stromgröße   %d Bytes\n",
 	"created      %s\n":                "Erstellt     %s\n",
 	"block size   %d KiB = %d bytes\n": "Blockgröße   %[1]d KiB = %[2]d Bytes\n",
 	"extension    %s\n":                "Endung       %s\n",
@@ -141,6 +172,7 @@ var catalogDE = map[string]string{
 	"PAR2 blocks  %d data, %d recovery (M=%d), %d articles\n": "PAR2-Blöcke  %[1]d Daten, %[2]d Recovery (M=%[3]d), %[4]d Artikel\n",
 	"segment 0    %s\n": "Segment 0    %s\n",
 	"segment %-4d %s\n": "Segment %-4[1]d %[2]s\n",
+	"The token describes a folder; its contents are only known from the archive.": "Das Token beschreibt einen Ordner; sein Inhalt geht erst aus dem Archiv hervor.",
 
 	// internal/pumpwerk/upload
 	"group and sender are required": "Gruppe und Absender werden gebraucht",
@@ -163,13 +195,17 @@ var catalogDE = map[string]string{
 	"reconnect":                         "neu verbinden",
 	"segment %d (%s) after %d attempts": "Segment %[1]d (%[2]s) nach %[3]d Versuchen",
 	"data":                              "Daten",
+	"a version 2 upload takes a folder and no source stream":     "ein Upload in Version 2 nimmt einen Ordner und keinen Quellstrom",
+	"a version 1 upload takes a source stream and no folder":     "ein Upload in Version 1 nimmt einen Quellstrom und keinen Ordner",
+	"only a version 2 upload of a folder has directory segments": "nur der Upload eines Ordners in Version 2 hat Verzeichnissegmente",
 
 	// cmd/pumpwerk
-	`pmpwrk %s — a media file as an encrypted ZIP stream on Usenet
+	`pmpwrk %s — a media file or folder as an encrypted stream on Usenet
 
   pmpwrk serve  [-c pmpwrk.conf] [-tray|-no-tray] [-no-browser]
                                          queue, resume and API in one process
-  pmpwrk upload [-c pmpwrk.conf] file.mkv  hands the file to the service
+  pmpwrk upload [-c pmpwrk.conf] file.mkv|folder
+                                         hands the file or folder to the service
   pmpwrk pause  [-c pmpwrk.conf]         holds every upload at its next article
   pmpwrk resume [-c pmpwrk.conf]         lets them go on
   pmpwrk check  <token>                  reports what's still on Usenet
@@ -189,11 +225,12 @@ first serve writes it and the web interface sets up the rest.
 upload, pause and resume need a running service (pmpwrk serve) — that's the only way
 the number of connections to the server stays manageable. check, repost, nzb, info and
 fetch work without one.
-`: `pmpwrk %s — eine Mediendatei als verschlüsselter ZIP-Strom ins Usenet
+`: `pmpwrk %s — eine Mediendatei oder ein Ordner als verschlüsselter Strom im Usenet
 
   pmpwrk serve  [-c pmpwrk.conf] [-tray|-no-tray] [-no-browser]
                                          Warteschlange, Wiederaufnahme und API
-  pmpwrk upload [-c pmpwrk.conf] datei.mkv  übergibt die Datei an den Dienst
+  pmpwrk upload [-c pmpwrk.conf] datei.mkv|ordner
+                                         übergibt die Datei oder den Ordner an den Dienst
   pmpwrk pause  [-c pmpwrk.conf]         hält jeden Upload am nächsten Artikel an
   pmpwrk resume [-c pmpwrk.conf]         lässt sie weiterlaufen
   pmpwrk check  <token>                  prüft, was noch im Usenet liegt
@@ -229,7 +266,10 @@ kommen ohne aus.
 	" + %d PAR2 articles": " + %d PAR2-Artikel",
 	// Identical in German: "in" is the same preposition in both languages.
 	" in %s\n": " in %s\n",
-	"repaired     %d articles are in a higher generation\n": "Repariert    %d Artikel liegen in einer höheren Generation\n",
+	"repaired     %d articles are in a higher generation\n":                          "Repariert    %d Artikel liegen in einer höheren Generation\n",
+	"copies       %d directory segments are readable in a single generation only.\n": "Kopien       %d Verzeichnissegmente sind nur in einer einzigen Generation lesbar.\n",
+	"  segment %d: the second copy belongs under generation %d.\n":                   "  Segment %[1]d: Die zweite Kopie gehört unter Generation %[2]d.\n",
+	"  segment %d: no generation is left for the second copy.\n":                     "  Segment %d: Für die zweite Kopie ist keine Generation mehr frei.\n",
 	"  %s %d → gen %d\n":       "  %[1]s %[2]d → gen %[3]d\n",
 	"state        complete":    "Zustand      vollständig",
 	"missing      %d segments": "Fehlend      %d Segmente",
@@ -239,7 +279,7 @@ kommen ohne aus.
 	"PAR2         %d of %d recovery blocks left, %d data blocks affected\n": "PAR2         %[1]d von %[2]d Recovery-Blöcken übrig, %[3]d Datenblöcke betroffen\n",
 	"             → repairable from PAR2":                                   "             → aus PAR2 wiederherstellbar",
 	"             → NOT repairable from PAR2":                               "             → NICHT aus PAR2 wiederherstellbar",
-	"\nWith the source file at hand, this is enough:":                       "\nMit der Quelldatei zur Hand genügt:",
+	"\nWith the source file or folder at hand, this is enough:":             "\nMit der Quelldatei oder dem Quellordner zur Hand genügt:",
 	"  pmpwrk repost -file <source> %s\n":                                   "  pmpwrk repost -file <quelle> %s\n",
 
 	"output file (default: stdout)":         "Ausgabedatei (Vorgabe: stdout)",
@@ -249,7 +289,7 @@ kommen ohne aus.
 	"password for extraction: %s\n":         "Passwort für das Entpacken: %s\n",
 	"the password is in the NZB — which makes it as confidential as the token itself.": "Das Passwort steht im NZB — es ist damit so vertraulich wie das Token selbst.",
 
-	"the original source file (required)":                                   "die ursprüngliche Quelldatei (Pflicht)",
+	"the original source file or folder (required); without a job to compare names with, only its stream size is held against the token": "die ursprüngliche Quelldatei oder der ursprüngliche Quellordner (Pflicht); ohne Auftrag, mit dessen Namen sich vergleichen ließe, wird nur die Stromgröße gegen das Token geprüft",
 	"only show what would be posted":                                        "nur zeigen, was gepostet würde",
 	"-file is required: a repost is built from the source, not from PAR2":   "-file wird gebraucht: der Repost entsteht aus der Quelle, nicht aus PAR2",
 	"the source is %d bytes, the token names %d — this isn't the same file": "die Quelle ist %[1]d Bytes groß, das Token nennt %[2]d — das ist nicht dieselbe Datei",
@@ -263,9 +303,13 @@ kommen ohne aus.
 	"  segment %d → %s\n": "  Segment %[1]d → %[2]s\n",
 	"  PAR2 %d → %s\n":    "  PAR2 %[1]d → %[2]s\n",
 	"\r%-5s %d/%d   ":     "\r%-5[1]s %[2]d/%[3]d   ",
-	"%d segments and %d PAR2 articles reposted (%s)\n": "%[1]d Segmente und %[2]d PAR2-Artikel nachgepostet (%[3]s)\n",
+	"%d segments and %d PAR2 articles reposted (%s)\n":                                            "%[1]d Segmente und %[2]d PAR2-Artikel nachgepostet (%[3]s)\n",
+	"%s is a folder, but the token names a single file.":                                          "%s ist ein Ordner, das Token nennt aber eine einzelne Datei.",
+	"%d directory segments are readable in a single generation only and get their second copy.\n": "%d Verzeichnissegmente sind nur in einer Generation lesbar und bekommen ihre zweite Kopie.\n",
+	"%d directory segments copied into a further generation.\n":                                   "%d Verzeichnissegmente in eine weitere Generation kopiert.\n",
 
-	"give exactly one file": "genau eine Datei angeben",
+	"give exactly one file or folder": "genau eine Datei oder einen Ordner angeben",
+	"nzblnk link: %s\n":               "nzblnk-Link: %s\n",
 
 	// cmd/turbine
 	`turbine %s — watch a US3 file from Usenet
@@ -273,7 +317,8 @@ kommen ohne aus.
   turbine [serve] [-tray|-no-tray] [-no-browser] [-web-port N]
                                          web interface and WebDAV share in one;
                                          on Linux also the folder, if set
-  turbine stream [-addr :8080] <token>   one file over HTTP, with seeking
+  turbine stream [-addr localhost:8080] <token>
+                                         one file over HTTP, with seeking
   turbine fetch  [-o file.zip] <token>   download the whole file
   turbine info   <token>                 metrics and message IDs
   turbine dav    [-addr localhost:8080]  the WebDAV share alone
@@ -296,7 +341,8 @@ from the access file turbine login writes.
   turbine [serve] [-tray|-no-tray] [-no-browser] [-web-port N]
                                          Weboberfläche und WebDAV-Freigabe in einem;
                                          unter Linux auch der Ordner, falls eingestellt
-  turbine stream [-addr :8080] <token>   eine Datei über HTTP, mit Spulen
+  turbine stream [-addr localhost:8080] <token>
+                                         eine Datei über HTTP, mit Spulen
   turbine fetch  [-o datei.zip] <token>  die ganze Datei herunterladen
   turbine info   <token>                 Kennzahlen und Message-IDs
   turbine dav    [-addr localhost:8080]  nur die WebDAV-Freigabe
@@ -329,6 +375,11 @@ NNTP_USER/NNTP_PASS, zuletzt aus der access-Datei, die turbine login schreibt.
 	"turbine at %s — WebDAV at %sdav/\n":                                                         "turbine unter %[1]s — WebDAV unter %[2]sdav/\n",
 	"address for the HTTP server":                                                                "Adresse für den HTTP-Server",
 	"%s — %s, %d bytes, %d segments\n":                                                           "%[1]s — %[2]s, %[3]d Bytes, %[4]d Segmente\n",
+	"%s lists the folder (%d bytes, %d segments).":                                               "%[1]s zeigt den Ordner (%[2]d Bytes, %[3]d Segmente).",
+	"%s plays its media file.":                                                                   "%s spielt seine Mediendatei ab.",
+	"The folder cannot be opened: an article of its directory is missing in every generation. It opens again once the upload is repaired.": "Der Ordner lässt sich nicht öffnen: Ein Artikel seines Verzeichnisses fehlt in allen Generationen. Er lässt sich wieder öffnen, sobald der Upload repariert ist.",
+	"The folder cannot be opened: its directory is damaged, or the token belongs to another upload.":                                       "Der Ordner lässt sich nicht öffnen: Sein Verzeichnis ist beschädigt, oder das Token gehört zu einem anderen Upload.",
+	"The folder cannot be opened, because its directory could not be fetched: %v":                                                          "Der Ordner lässt sich nicht öffnen, weil sein Verzeichnis nicht geholt werden konnte: %v",
 
 	// cmd/turbine (dav, login)
 	"address for the WebDAV server":                               "Adresse für den WebDAV-Server",
@@ -498,6 +549,12 @@ NNTP_USER/NNTP_PASS, zuletzt aus der access-Datei, die turbine login schreibt.
 	"job %s":              "Auftrag %s",
 	"job %s is corrupted": "Auftrag %s ist beschädigt",
 
+	// internal/pumpwerk/daemon, version 2
+	"The source %s now holds %d bytes, but the job names %d; it is no longer the same source.":               "Die Quelle %[1]s umfasst jetzt %[2]d Bytes, der Auftrag nennt %[3]d; es ist nicht mehr dieselbe Quelle.",
+	"The source %s now makes a stream of %d bytes, but the token names %d; it is no longer the same source.": "Die Quelle %[1]s ergibt jetzt einen Strom von %[2]d Bytes, das Token nennt %[3]d; es ist nicht mehr dieselbe Quelle.",
+	"%s is still being transferred, so its folder cannot be uploaded yet.":                                   "%s wird noch übertragen; der Ordner lässt sich deshalb noch nicht hochladen.",
+	"There is no read connection to copy the directory segments from.":                                       "Es gibt keine Leseverbindung, über die sich die Verzeichnissegmente kopieren ließen.",
+
 	// internal/pumpwerk/daemon
 	"The pause holds, but it could not be saved; a restart would forget it":                     "Die Pause gilt, ließ sich aber nicht speichern; ein Neustart würde sie vergessen",
 	"The upload goes on, but the saved pause could not be removed; a restart would pause again": "Der Upload läuft weiter, aber die gespeicherte Pause ließ sich nicht entfernen; ein Neustart hielte wieder an",
@@ -509,14 +566,13 @@ NNTP_USER/NNTP_PASS, zuletzt aus der access-Datei, die turbine login schreibt.
 	"%s cannot be added now.":                                   "%s lässt sich jetzt nicht hinzufügen.",
 	"%s leads out of the source directory.":                     "%s führt aus dem Quellverzeichnis hinaus.",
 	"%s cannot be added by hand while the source is automatic.": "%s lässt sich nicht von Hand hinzufügen, solange die Quelle automatisch ist.",
-	"%s is a directory":                                         "%s ist ein Verzeichnis",
-	"%s is empty":                                               "%s ist leer",
-	"job %s is already queued":                                  "Auftrag %s ist schon eingereiht",
-	"Job %s is no longer waiting.":                              "Auftrag %s wartet nicht mehr.",
-	"Job %s is uploaded; there is nothing to retry.":            "Auftrag %s ist hochgeladen; es gibt nichts zu wiederholen.",
-	"Job %s was turned down; retrying would not change that.":   "Auftrag %s wurde abgelehnt; ein neuer Versuch änderte daran nichts.",
-	"job %s is not running and not pending":                     "Auftrag %s läuft nicht und wartet nicht",
-	"job %s is not pending":                                     "Auftrag %s wartet nicht",
+	"%s is empty":                                             "%s ist leer",
+	"job %s is already queued":                                "Auftrag %s ist schon eingereiht",
+	"Job %s is no longer waiting.":                            "Auftrag %s wartet nicht mehr.",
+	"Job %s is uploaded; there is nothing to retry.":          "Auftrag %s ist hochgeladen; es gibt nichts zu wiederholen.",
+	"Job %s was turned down; retrying would not change that.": "Auftrag %s wurde abgelehnt; ein neuer Versuch änderte daran nichts.",
+	"job %s is not running and not pending":                   "Auftrag %s läuft nicht und wartet nicht",
+	"job %s is not pending":                                   "Auftrag %s wartet nicht",
 	"the source is now %d bytes, the job names %d — that's no longer the same file": "die Quelle hat jetzt %[1]d Bytes, der Auftrag nennt %[2]d — das ist nicht mehr dieselbe Datei",
 
 	// internal/pumpwerk/api
@@ -563,6 +619,7 @@ NNTP_USER/NNTP_PASS, zuletzt aus der access-Datei, die turbine login schreibt.
 	// internal/pumpwerk/watch
 	"copied to %s, but couldn't remove %s": "nach %[1]s kopiert, aber %[2]s ließ sich nicht entfernen",
 	"no free name for %s in %s":            "kein freier Name für %[1]s in %[2]s",
+	"%s is neither a file, a folder nor a link and cannot be copied to another volume.": "%s ist weder Datei noch Ordner noch Verknüpfung und lässt sich nicht auf ein anderes Volume kopieren.",
 
 	// internal/pumpwerk/script
 	"script %s":                    "Skript %s",
@@ -609,9 +666,17 @@ NNTP_USER/NNTP_PASS, zuletzt aus der access-Datei, die turbine login schreibt.
 	"Settings": "Einstellungen",
 	"No password — reachable by anyone on the network": "Kein Passwort — für jeden im Netz erreichbar",
 	"No password — reachable from this computer only":  "Kein Passwort — nur von diesem Computer aus erreichbar",
+	"Unprotected":         "Ungeschützt",
+	"There is a warning.": "Es gibt eine Warnung.",
 
-	"Paste a link": "Link einfügen",
-	"Title":        "Titel",
+	"Paste a link":                  "Link einfügen",
+	"What would you like to watch?": "Was möchtest du schauen?",
+	"File as":                       "Ablegen als",
+	"Link recognised":               "Link erkannt",
+	"1 title · %s":                  "1 Titel · %s",
+	"%d titles · %s":                "%d Titel · %s",
+	"For VLC, IINA or Plex":         "Für VLC, IINA oder Plex",
+	"To pass on":                    "Zum Weitergeben",
 	"It comes from the link. A slash files it into a folder, as in Movies/Tears of Steel.": "Er kommt aus dem Link. Ein Schrägstrich legt ihn in einen Ordner, etwa Movies/Tears of Steel.",
 	"Add":          "Hinzufügen",
 	"Rename":       "Umbenennen",
@@ -741,13 +806,23 @@ NNTP_USER/NNTP_PASS, zuletzt aus der access-Datei, die turbine login schreibt.
 	"Playing failed":                        "Abspielen fehlgeschlagen",
 	"Close":                                 "Schließen",
 	"This browser cannot play this file. Choose ‘Playlist’ in the settings to play it with VLC.": "Dieser Browser kann diese Datei nicht abspielen. Wähle in den Einstellungen „Playlist“, um sie mit VLC abzuspielen.",
+	"This folder is empty.": "Dieser Ordner ist leer.",
+	"The contents of this folder could not be fetched from the news server. Try again in a moment.": "Der Inhalt dieses Ordners ließ sich nicht vom Newsserver laden. Versuch es gleich noch einmal.",
 	"The library is mounted on %s.": "Die Bibliothek ist unter %s eingehängt.",
 	"Notices":                       "Hinweise",
-	"Nothing to report. Gaps in a film and problems with the news server show up here.":        "Nichts zu melden. Lücken in einem Film und Probleme mit dem Newsserver erscheinen hier.",
-	"%s: a short stretch at %d %% was missing and was skipped.":                                "%s: Ein kurzes Stück bei %d %% fehlte und wurde übersprungen.",
-	"%s cannot be played from %d %% on — the file is incomplete on Usenet.":                    "%s lässt sich ab %d %% nicht abspielen — die Datei ist im Usenet unvollständig.",
-	"Mount folder %s is not available.":                                                        "Der Mount-Ordner %s ist nicht verfügbar.",
-	"Log of this run":                                                                          "Protokoll dieses Laufs",
+	"Nothing to report. Gaps in a film and problems with the news server show up here.": "Nichts zu melden. Lücken in einem Film und Probleme mit dem Newsserver erscheinen hier.",
+	"%s: a short stretch at %d %% was missing and was skipped.":                         "%s: Ein kurzes Stück bei %d %% fehlte und wurde übersprungen.",
+	"%s cannot be played from %d %% on — the file is incomplete on Usenet.":             "%s lässt sich ab %d %% nicht abspielen — die Datei ist im Usenet unvollständig.",
+	"Mount folder %s is not available.":                                                 "Der Mount-Ordner %s ist nicht verfügbar.",
+	"Log of this run":                                                                   "Protokoll dieses Laufs",
+	"Running smoothly.":                                                                 "Läuft rund.",
+	"Peak %s MB/s · average %s MB/s":                                                    "Spitze %[1]s MB/s · Mittel %[2]s MB/s",
+	"60 s ago":                                                                          "vor 60 s",
+	"now":                                                                               "jetzt",
+	"%d of %d connections in use":                                                       "%[1]d von %[2]d Verbindungen belegt",
+	"Gap":                                                                               "Lücke",
+	"Incomplete":                                                                        "Unvollständig",
+	"Change folder":                                                                     "Ordner ändern",
 	"pmpwrk.conf was changed by hand — restart pmpwrk to use it.":                              "pmpwrk.conf wurde von Hand geändert — starte pmpwrk neu, um sie zu übernehmen.",
 	"%s must be between %d and %d.":                                                            "%[1]s muss zwischen %[2]d und %[3]d liegen.",
 	"%s cannot be empty.":                                                                      "%s darf nicht leer sein.",
@@ -825,6 +900,10 @@ NNTP_USER/NNTP_PASS, zuletzt aus der access-Datei, die turbine login schreibt.
 	"This file comes back through Retry.":                                                   "Diese Datei kommt über „Wiederholen“ zurück.",
 	"This file is still being written.":                                                     "Diese Datei wird noch geschrieben.",
 	"This file cannot be uploaded.":                                                         "Diese Datei lässt sich nicht hochladen.",
+	"This folder already has a job.":                                                        "Für diesen Ordner gibt es schon einen Auftrag.",
+	"This folder comes back through Retry.":                                                 "Dieser Ordner kommt über „Wiederholen“ zurück.",
+	"This folder is still being written.":                                                   "Dieser Ordner wird noch geschrieben.",
+	"This folder cannot be uploaded.":                                                       "Dieser Ordner lässt sich nicht hochladen.",
 	"Files are not added by hand while the source is automatic.": "Solange die Quelle automatisch ist, werden Dateien nicht von Hand hinzugefügt.",
 	"This file is no longer in the source directory.":            "Diese Datei liegt nicht mehr im Quellverzeichnis.",
 	"Change":    "Ändern",
@@ -1016,4 +1095,16 @@ NNTP_USER/NNTP_PASS, zuletzt aus der access-Datei, die turbine login schreibt.
 	"Rescuing from PAR2 …":   "Rette aus PAR2 …",
 	"Deferred while paused.": "Bis nach der Pause zurückgestellt.",
 	"Acknowledged; the upload stays grey until its finding changes.": "Zur Kenntnis genommen; der Upload bleibt grau, bis sich sein Befund ändert.",
+
+	"Folder":   "Ordner",
+	"One file": "Eine Datei",
+	"%d files": "%d Dateien",
+	"One entry was left out: a symbolic link, a special file or a hidden name.": "Ein Eintrag wurde ausgelassen: ein symbolischer Link, eine Sonderdatei oder ein versteckter Name.",
+	"%d entries were left out: symbolic links, special files or hidden names.":  "%d Einträge wurden ausgelassen: symbolische Links, Sonderdateien oder versteckte Namen.",
+
+	"One directory segment is down to one copy.":  "Ein Verzeichnissegment ist nur noch einmal vorhanden.",
+	"%d directory segments are down to one copy.": "%d Verzeichnissegmente sind nur noch einmal vorhanden.",
+	"The directory of this folder would be %d bytes long, but at most 64 MiB are allowed: the folder holds too many entries or too long names.": "Das Verzeichnis dieses Ordners wäre %d Bytes lang, erlaubt sind höchstens 64 MiB: Der Ordner hat zu viele Einträge oder zu lange Namen.",
+	"The source %s now holds other names or sizes than when its token was made; it is no longer the same source.":                               "Die Quelle %s enthält jetzt andere Namen oder Größen als beim Erzeugen ihres Tokens; es ist nicht mehr dieselbe Quelle.",
+	"%s already exists, so nothing can be copied under that name. Remove it if it is a leftover.":                                               "%s gibt es schon, deshalb lässt sich unter diesem Namen nichts kopieren. Entferne es, wenn es ein Überbleibsel ist.",
 }

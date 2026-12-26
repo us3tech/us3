@@ -6,6 +6,7 @@ package health
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -13,9 +14,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/us3tech/us3/internal/pumpwerk/upload"
 	"github.com/us3tech/us3/internal/shared/i18n"
 	"github.com/us3tech/us3/internal/shared/nntp"
 	"github.com/us3tech/us3/internal/shared/par2"
+	"github.com/us3tech/us3/internal/shared/sevenz"
 	"github.com/us3tech/us3/internal/shared/source"
 	"github.com/us3tech/us3/internal/shared/token"
 )
@@ -32,9 +35,9 @@ type Options struct {
 	Token   token.Token
 	Workers int
 	Dial    func() (*nntp.Conn, error)
-	// Progress counts HEADs and bodies together. total grows when the body
-	// sample starts and again on an escalation, so done == total holds at
-	// the end of each phase.
+	// Progress counts HEADs and bodies together, and a version 2 directory
+	// segment once when all its generations are probed. total grows with
+	// each phase after the first, so done == total holds at the end of each.
 	Progress func(done, total int)
 	// Sample is the share of found articles whose body is fetched: 0 means
 	// DefaultSample, 1 or more every body, a negative value none — the last
@@ -63,6 +66,18 @@ type Report struct {
 	PAR2Parts    int
 	PAR2Lost     []uint64
 	Repaired     []Item // found, but under a higher generation
+	// DirThin are the version 2 directory segments readable in exactly one
+	// generation (Spec §13.7). Gen is the generation the second copy goes
+	// out under: one above the highest the server knows the segment under,
+	// body or not, and never below dirFloor — source.MaxGen+1 when none is
+	// left. A directory segment readable in no generation is in
+	// SegmentsLost instead.
+	DirThin []Item
+	// dirs are the directory segments of a version 2 upload, so Repost can
+	// keep a lost one above dirFloor too. dirsUnknown: the pointer could not
+	// be read, so any segment may be one of them.
+	dirs        map[uint64]bool
+	dirsUnknown bool
 	// SegmentsLostGen and PAR2LostGen hold, per lost article, the highest
 	// generation HEAD knows it under although its body is gone. A lost
 	// article no generation answers for has no entry.
@@ -97,39 +112,69 @@ func (r Report) Repairable() bool {
 	return r.LostBlocks <= r.RecoveryBlocks-r.LostRecoveryBlocks
 }
 
+// dirFloor is the lowest generation a replacement for a directory segment
+// may take: the first upload used 0 and 1, and a peer may still hold either
+// although the server checked no longer knows it (Spec §6, §13.7).
+const dirFloor = 2
+
 // RepostPlan is what a repost of a report's losses posts, index → generation,
 // in the shape upload.Options.OnlySegments and OnlyPAR2 take. Segments is
 // never nil, since a nil OnlySegments posts the whole upload; PAR2 is nil
 // when no PAR2 article goes out. Stuck are the lost articles already seen
 // under source.MaxGen, with no generation left above them.
+// Copies are the second copies of thin directory segments, which CopyThin
+// posts from the surviving copy; nil when there are none. CopiesStuck are
+// the thin ones with no generation left for a second copy, under the
+// generation they were seen in.
 type RepostPlan struct {
-	Segments map[int]uint8
-	PAR2     map[int]uint8
-	Stuck    []Item
+	Segments    map[int]uint8
+	PAR2        map[int]uint8
+	Copies      map[int]uint8
+	Stuck       []Item
+	CopiesStuck []Item
 }
 
 // Repost posts every lost article one generation above the highest one it
 // was seen under, generation 1 if none (Spec §6): an ID the server already
-// holds would be rejected as a duplicate, and the loss would stay.
+// holds would be rejected as a duplicate, and the loss would stay. A
+// version 2 directory segment never goes below dirFloor; while the
+// directory's extent is unknown, no lost segment of the upload does.
 func (r Report) Repost() RepostPlan {
 	p := RepostPlan{Segments: map[int]uint8{}}
-	plan := func(k source.Kind, lost []uint64, seen map[uint64]uint8, into map[int]uint8) {
+	plan := func(k source.Kind, lost []uint64, seen map[uint64]uint8, into map[int]uint8, dirs map[uint64]bool) {
 		for _, i := range lost {
 			g, ok := seen[i]
 			switch {
+			case ok && g >= source.MaxGen:
+				p.Stuck = append(p.Stuck, Item{Kind: k, Index: i, Gen: g})
+			case dirs[i] || k == source.Segment && r.dirsUnknown:
+				next := uint8(dirFloor)
+				if ok {
+					next = max(g+1, dirFloor)
+				}
+				into[int(i)] = next
 			case !ok:
 				into[int(i)] = 1
-			case g >= source.MaxGen:
-				p.Stuck = append(p.Stuck, Item{Kind: k, Index: i, Gen: g})
 			default:
 				into[int(i)] = g + 1
 			}
 		}
 	}
-	plan(source.Segment, r.SegmentsLost, r.SegmentsLostGen, p.Segments)
+	plan(source.Segment, r.SegmentsLost, r.SegmentsLostGen, p.Segments, r.dirs)
+	for _, it := range r.DirThin {
+		if it.Gen > source.MaxGen {
+			it.Gen--
+			p.CopiesStuck = append(p.CopiesStuck, it)
+			continue
+		}
+		if p.Copies == nil {
+			p.Copies = map[int]uint8{}
+		}
+		p.Copies[int(it.Index)] = it.Gen
+	}
 	if len(r.PAR2Lost) > 0 {
 		p.PAR2 = map[int]uint8{}
-		plan(source.PAR2, r.PAR2Lost, r.PAR2LostGen, p.PAR2)
+		plan(source.PAR2, r.PAR2Lost, r.PAR2LostGen, p.PAR2, nil)
 		if len(p.PAR2) == 0 {
 			p.PAR2 = nil
 		}
@@ -142,6 +187,11 @@ func (r Report) Repost() RepostPlan {
 // want of loss lists; a caller that ignores the error therefore reads "all
 // there" from a report that checked nothing.
 func (r Report) Complete() bool { return len(r.SegmentsLost) == 0 && len(r.PAR2Lost) == 0 }
+
+// NeedsCopies reports whether a directory segment is down to one copy. The
+// upload is still complete, but one more loss would make the folder
+// unopenable until a repair (Spec §13.7, §13.9).
+func (r Report) NeedsCopies() bool { return len(r.DirThin) > 0 }
 
 // Check verifies every article of an upload. A cancelled ctx ends the check.
 // Every error then comes with the zero value as the report, never a partial
@@ -172,7 +222,7 @@ func Check(ctx context.Context, o Options) (Report, error) {
 	var geo par2.Geometry
 	if tok.Recovery > 0 {
 		var err error
-		geo, err = par2.NewGeometry(tok.ZipSize(), tok.BlockLen(),
+		geo, err = par2.NewGeometry(tok.StreamSize(), tok.BlockLen(),
 			int(tok.Recovery), par2.DefaultTargetBlocks)
 		if err != nil {
 			return Report{}, fmt.Errorf("%s: %w", i18n.T("PAR2 geometry"), err)
@@ -249,18 +299,75 @@ func Check(ctx context.Context, o Options) (Report, error) {
 		return Report{}, err
 	}
 
+	seen := map[int]uint8{}
+
+	// Version 2: every generation of each directory segment, body and all,
+	// since a copy only counts if it can be read (Spec §13.7). The sample
+	// below leaves these segments out; they are checked in full already.
+	var dirs []int
+	if tok.Version == 2 {
+		if dirs, rep.dirsUnknown, err = dirSegments(srcs[0], tok); err != nil {
+			return Report{}, err
+		}
+		rep.dirs = map[uint64]bool{}
+		for _, i := range dirs {
+			rep.dirs[uint64(i)] = true
+		}
+		if err := ctx.Err(); err != nil {
+			return Report{}, err
+		}
+		probes := make([]dirProbe, len(results))
+		mu.Lock()
+		total += len(dirs)
+		mu.Unlock()
+		err := each(work, srcs, dirs, func(src *source.Source, i int) {
+			p, bodies, err := probeDir(src, uint64(i))
+			mu.Lock()
+			if err != nil {
+				fail(err)
+			}
+			probes[i] = p
+			rep.BodiesChecked += bodies
+			mu.Unlock()
+			tick()
+		})
+		if firstEr != nil {
+			return Report{}, firstEr
+		}
+		if err != nil {
+			return Report{}, err
+		}
+		for _, i := range dirs {
+			it, p := &results[i], probes[i]
+			if len(p.readable) == 0 {
+				// HEAD vouched for a body no generation has: the same
+				// finding that widens the sample.
+				lost = lost || it.Found
+				it.Found = false
+				if p.known {
+					seen[i] = p.top
+				}
+				continue
+			}
+			it.Found, it.Gen = true, p.readable[0]
+			if len(p.readable) == 1 {
+				rep.DirThin = append(rep.DirThin,
+					Item{Kind: source.Segment, Index: it.Index, Gen: max(p.top+1, dirFloor), Found: true})
+			}
+		}
+	}
+
 	// Phase 2: fetch a random sample of the bodies HEAD vouched for, since
 	// HEAD can answer for an article whose body is gone (Spec §7.7). Phase 3:
 	// one missing body makes every other one suspect, so fetch them all.
 	var found []int
 	for i, it := range results {
-		if it.Found {
+		if it.Found && !rep.dirs[uint64(i)] {
 			found = append(found, i)
 		}
 	}
 	rand.Shuffle(len(found), func(a, b int) { found[a], found[b] = found[b], found[a] })
 	n := sampleSize(len(found), rate, limit)
-	seen := map[int]uint8{}
 	body := func(src *source.Source, i int) {
 		it := &results[i]
 		_, gen, err := src.Get(it.Kind, it.Index)
@@ -346,6 +453,88 @@ func Check(ctx context.Context, o Options) (Report, error) {
 	return rep, nil
 }
 
+// dirSegments names the directory segments of a version 2 upload: segment 0
+// and every segment from the one the pointer names on (Spec §13.7). Without
+// a readable pointer only segment 0 and the last one are known to be, and
+// unknown reports that the rest may be too.
+func dirSegments(src *source.Source, tok token.Token) (dirs []int, unknown bool, err error) {
+	nSeg := int(tok.NSeg())
+	from, err := sevenz.DirFrom(tok.StreamSize(), tok.BlockLen(), src.SegmentFunc())
+	switch {
+	case err == nil:
+	case source.IsMissing(err) || errors.Is(err, sevenz.ErrNotThisArchive):
+		from, unknown = nSeg-1, true
+	default:
+		return nil, false, err
+	}
+	dirs = []int{0}
+	for i := max(from, 1); i < nSeg; i++ {
+		dirs = append(dirs, i)
+	}
+	return dirs, unknown, nil
+}
+
+// dirProbe is what every generation of one directory segment showed:
+// the generations whose body decodes, ascending, and the highest generation
+// the server knows the segment under at all.
+type dirProbe struct {
+	readable []uint8
+	top      uint8
+	known    bool
+}
+
+// probeDir fetches segment i in every generation up to source.MaxGen, the
+// bound Repost plans against. HEAD
+// is asked only when fewer than two copies are readable: only then does a
+// copy go out, and it must go above any generation the server still holds,
+// body or not (Spec §6). bodies counts the ARTICLE requests sent.
+func probeDir(src *source.Source, i uint64) (p dirProbe, bodies int, err error) {
+	for g := uint8(0); g <= source.MaxGen; g++ {
+		bodies++
+		_, err := src.GetGen(source.Segment, i, g)
+		switch {
+		case err == nil:
+			p.readable = append(p.readable, g)
+			p.top, p.known = g, true
+		case !source.IsMissing(err):
+			return dirProbe{}, bodies, err
+		}
+	}
+	if len(p.readable) >= 2 {
+		return p, bodies, nil
+	}
+	top, known, err := src.Highest(source.Segment, i)
+	if err != nil {
+		return dirProbe{}, bodies, err
+	}
+	if known && (!p.known || top > p.top) {
+		p.top, p.known = top, true
+	}
+	return p, bodies, nil
+}
+
+// CopyThin posts a second copy of every thin directory segment in
+// plan.Copies under the generation it names. The bytes come from the copy
+// still readable: no source and no PAR2 are needed (Spec §13.7). With
+// nothing to copy it posts nothing.
+func CopyThin(ctx context.Context, src *source.Source, o upload.Options, plan RepostPlan) (upload.Result, error) {
+	if len(plan.Copies) == 0 {
+		return upload.Result{}, nil
+	}
+	data := make(map[int][]byte, len(plan.Copies))
+	for i := range plan.Copies {
+		if err := ctx.Err(); err != nil {
+			return upload.Result{}, err
+		}
+		b, _, err := src.Get(source.Segment, uint64(i))
+		if err != nil {
+			return upload.Result{}, err
+		}
+		data[i] = b
+	}
+	return upload.PostSegments(ctx, o, data, plan.Copies)
+}
+
 func (r *Report) tally(tok token.Token, geo par2.Geometry) {
 	if tok.Recovery > 0 && r.DataBlocks > 0 {
 		r.LostBlocks = geo.LostDataBlocks(r.SegmentsLost)
@@ -362,7 +551,7 @@ func (r Report) With(tok token.Token, segs, pars []uint64) (Report, error) {
 	r.SegmentsLost = union(r.SegmentsLost, segs)
 	r.PAR2Lost = union(r.PAR2Lost, pars)
 	if tok.Recovery > 0 {
-		geo, err := par2.NewGeometry(tok.ZipSize(), tok.BlockLen(),
+		geo, err := par2.NewGeometry(tok.StreamSize(), tok.BlockLen(),
 			int(tok.Recovery), par2.DefaultTargetBlocks)
 		if err != nil {
 			return Report{}, fmt.Errorf("%s: %w", i18n.T("PAR2 geometry"), err)

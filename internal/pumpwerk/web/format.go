@@ -2,10 +2,11 @@ package web
 
 import (
 	"fmt"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/us3tech/us3/internal/shared/i18n"
 )
 
 func decimal(lang string, f float64, places int) string {
@@ -46,11 +47,15 @@ func percent(part, whole int) int {
 	return min(100, part*100/whole)
 }
 
-// title is what a link calls an upload: the source's name without its
-// extension (US3 spec §11.1, §11.3).
-func title(source string) string {
-	base := filepath.Base(source)
-	return strings.TrimSuffix(base, filepath.Ext(base))
+// amount is a row's size; a folder's adds how many files it holds.
+func amount(lang string, n int64, folder bool, files int) string {
+	switch {
+	case !folder || files == 0:
+		return size(lang, n)
+	case files == 1:
+		return i18n.TfIn(lang, "%s · one file", size(lang, n))
+	}
+	return i18n.TfIn(lang, "%s · %d files", size(lang, n), files)
 }
 
 func (s *Server) when(t time.Time) string { return t.In(s.o.Location).Format("2006-01-02 15:04") }

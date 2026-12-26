@@ -117,18 +117,28 @@ says so without it. Everything else works without JavaScript. No build step, eve
 Rejected: a JSON API with a single-page app (about twice the code, state in
 the browser) and htmx (a foreign library for three pages).
 
-### 2.7 The look of shadcn/ui, without React
+### 2.7 The look: "Paper" and "Dusk"
 
-Plain CSS carrying shadcn/ui's design tokens — colours as HSL variables,
-radius, borders, shadows — the neutral zinc palette in light mode and,
-in dark mode (following the system), a softer neutral grey after macOS's
-system colours (page #1c1c1e, cards #2c2c2e, borders #38383a) instead of
-shadcn's near-black, which looked harsh and showed colour-management edges
-on OLED — and the look of its card, button, input, table,
-badge, alert and dialog. The colour values come from shadcn's published
-theme (MIT; the notice goes into the CSS). The font is embedded (Geist or
-Inter as `woff2`), no external requests. `docs/design-system.md` does not
-apply to `turbine`.
+Our own design, drawn in plain CSS in `internal/shared/webui/assets/static/ui.css`:
+light "Paper" — a warm off-white page, white cards with a hairline border
+and no shadow, one blue accent — and, when the system is dark, the dimmed
+"Dusk" — soft greys instead of black, which looked harsh and showed
+colour-management edges on OLED. The system's colour scheme alone picks
+one; there is no switch. The tokens (colours as HSL components, the
+radius) and their values live in `ui.css`; the ones that stayed keep their
+names (`--background`, `--primary` …), so an app's stylesheet keeps working
+when the values change. `--muted` and `--warning` were retired: `--raised`
+and `--warning-bg`/`--warning-text` took their places. It no longer follows
+shadcn/ui.
+
+Every text reads at 4.5:1 or better against what lies beneath it, in both
+schemes; a disabled button is the one exception (a browser test checks
+every page).
+
+The font is Manrope (variable, SIL OFL 1.1), embedded as `woff2`;
+monospace is the system's (`ui-monospace, SFMono-Regular, Menlo,
+monospace`). No external requests. `docs/design-system.md` does not apply
+to `turbine`.
 
 The interface speaks English and German through the existing catalog; the
 browser's language decides unless the settings fix one.
@@ -156,19 +166,36 @@ What both tools need lives under `internal/shared` ([shared-webui-design.md](sha
 
 ## 4. The pages
 
-A narrow bar: "turbine", three tabs — **Library · Status · Settings** — and,
-without a password, the notice on the right.
+The bar: "turbine" on the left, three tabs — **Library · Status · Settings**
+— as pills on a track in the middle, and on the right, without a password,
+a short pill **Unprotected** that leads to the protection card; the full
+sentence (reachable by anyone on the network, or from this computer only)
+is its tooltip. On a narrow window the bar wraps. While a warning stands on
+the status page, the Status tab carries a dot (with "There is a warning."
+for screen readers). The dot is set when the page loads; it does not
+follow the live stream — a page loaded later shows the change.
 
 **Library** (start page)
 
-- A large field "Paste a link" with "Add". The title comes from the link and
-  can be changed before saving; it follows each new link until the viewer
-  types one of their own (a title the browser restored that matches the
-  link still counts as taken from it). A classic NZBLNK link without a US3
-  token is declined plainly: "This is not a US3 link."
-- Entries as a table with title and size; folders (from `/` in the title)
-  fold open. Per entry: **Rename** and **Remove** (with a confirmation),
-  as Lucide icons (ISC) with the words as `aria-label` and tooltip.
+- The headline asks "What would you like to watch?".
+- A large field "Paste a link" with "Add". The title, in a field labelled
+  "File as", comes from the link and can be changed before saving; it
+  follows each new link until the viewer types one of their own (a title
+  the browser restored that matches the link still counts as taken from
+  it). A classic NZBLNK link without a US3 token is declined plainly: "This
+  is not a US3 link." While a link that looks like a US3 link is in the
+  field, the script shows "Link recognised" beside it, announced to screen
+  readers; it is a hint only — the server still reads and judges the whole
+  link.
+- Above the list, "Library" with a summary: the number of titles and their
+  total size.
+- Entries as rows with title and size, each led by a tile: the first letter
+  of the name on one of eight colours, picked by the FNV hash of the name,
+  so a title keeps its colour across restarts and machines. Folders (from
+  `/` in the title) fold open and show how many entries they hold,
+  subfolders included. Per entry: **Rename** and **Remove** (with a
+  confirmation), as Lucide icons (ISC) with the words as `aria-label` and
+  tooltip.
 - A filter above the tree, shown by script only: it matches the folder path
   and title, case-insensitively, hides other entries and folders left empty,
   and opens folders with matches. Without script the page is the plain list.
@@ -184,11 +211,19 @@ without a password, the notice on the right.
   iOS may refuse the nzblnk copy, because the textarea fallback runs after
   the fetch and the click's permission is gone by then; the stream link is
   unaffected.
-- A play button per entry, first among its buttons (Lucide `play`, the word
-  as `aria-label`), offered only while WebDAV is on: a download link to
+- A play button per entry, first among its buttons: a pill with Lucide
+  `play` and the word "Play", offered only while WebDAV is on: a download link to
   `/library/play.m3u`, which the system opens with VLC or another player.
   With IINA or Browser chosen on this device, the script opens IINA or
   plays the film in a dialog instead (playback-design.md §3).
+- A version 2 entry is a folder with the size of its stream. Its name opens
+  `/library/browse`, a page per folder inside the archive; the library page
+  itself never fetches a directory (Spec §13.8). Rename, Remove and the
+  nzblnk link belong to the entry alone, not to the files in it. A video
+  there gets the play button, every file the stream link; subtitles and
+  other files are listed but not played. A directory the news server does
+  not deliver is a sentence with 502, not an empty list, and a play address
+  inside such an archive answers 502 rather than 404.
 - In a viewer's words, naming no product: "Media servers show new titles
   after their next library scan."
 - Conflicts in plain words. `library.Append` numbers a taken title, and
@@ -260,7 +295,8 @@ script every card posts with its button, as before.
   total)` for a filled gap (fed by the existing, deduplicated `OnFill`) and
   one for a read aborted under Spec §8.1, which today surfaces only as an
   error from `Read`. `shelf` does not import `status`; `web` wires the two
-  together. The percentage is `segment/total`.
+  together. The percentage is `segment/total`; inside a version 2 entry
+  both count within the file the notice names, not within the stream.
 - **Notices:** a ring of 50, stored as structured events (time, kind,
   title, percentage), not as sentences. They are translated when shown, so
   a German browser does not see English notices recorded before it came.
@@ -276,22 +312,38 @@ Without JavaScript the page shows the state as of loading.
 
 ### 5.3 What it looks like
 
-Three tiles in a row: **throughput** (double width) with the number and a
-curve of the last minute beneath it, **connections** as number and bar,
-**loaded since start** in GB.
+The headline says how things stand: "Running smoothly." while no warning
+stands, "Status" beside one. Below it each standing warning (news server,
+mount folder) is a warning box with an icon and a sentence; the one about
+the mount folder links to that setting ("Change folder"). The headline
+follows a warning live, as part of the `notices` fragment. The dot on the
+"Status" tab follows only when a page is next loaded — the bar is not
+re-rendered over the stream, and that is intended.
 
-The curve is inline SVG with a few lines of script, no library:
+The tiles sit in a grid of columns at least 300 px wide:
 
-- It **glides**: the path holds one point beyond the right edge and slides
-  left by one step per second on `requestAnimationFrame`, so a new value
-  enters from the right instead of the whole curve jumping.
-- It is **smoothed monotonically** (Fritsch–Carlson): round, but never
-  below zero or above a value actually measured — a plain spline would
-  overshoot and show throughput that never happened.
-- The scale follows a new peak gradually; the number counts towards its
-  new value, the connection bar slides.
+- **Throughput** spans the full width: the number of the last second,
+  beside it peak and average of the last minute ("Peak 6.0 MB/s · average
+  2.1 MB/s"), beneath it **60 bars**, one per second, 160 px high. Their
+  scale is the one the curve used (`webui.CurveScale`: 1.15 × the peak, at
+  least 1 MB/s, so an idle minute stays flat instead of magnifying noise).
+  The older bars are in the soft accent, the newest in full accent; a line
+  in monospace marks "60 s ago" and "now". The heights ease to their new
+  value; the number counts towards its own.
+- **Connections** as busy / size, beneath them one segment per connection
+  up to 16, the busy ones in accent. Above 16 the segments grow too thin to
+  tell apart, and a single bar takes their place.
+- **Loaded since start** in GB.
+- **WebDAV address**, when WebDAV is on, as a dark card with the address in
+  monospace and a light copy button. Where the library is mounted follows
+  below the grid.
 
-Without JavaScript the tiles show their numbers and the curve as it stood.
+The notices are cards of their own under a heading, each with a tag for
+its kind — "Gap", "Incomplete", "Server", "Folder" — the sentence, and the
+time on the right. Gap and Incomplete take the warning colours.
+
+Bars and segments drop their transitions under `prefers-reduced-motion`.
+Without JavaScript the page shows everything as of loading.
 
 ---
 
@@ -422,7 +474,7 @@ under `-short`:
 
 | What | Reference |
 |---|---|
-| forms, login, cookie rules, SSE fragments arriving, the curve never above a measured value, the play dialog and the playback choice | a real Chromium browser over the DevTools protocol |
+| forms, login, cookie rules, SSE fragments arriving, the bars and the headline following the stream, the play dialog and the playback choice | a real Chromium browser over the DevTools protocol |
 | Basic Auth on `/dav/` (right, wrong, missing), the SSE wire format | `curl`, `curl -N` |
 | Finder with our Basic Auth | `mount_webdav` — documented skip: it takes no password without a real terminal, so a script cannot drive it (`TestFinderMountsTheLibraryWithThePassword`) |
 | the encoded hash | the `argon2` command line tool, if installed |

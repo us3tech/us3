@@ -176,9 +176,10 @@ function copyText(source) {
   }
 })();
 
-// The throughput curve (docs/web-design.md §5.3): a new value enters from
-// the right, the curve never rises above a measured one. data-tick is the
-// time between samples, a second unless the page says otherwise.
+// The throughput curve (docs/pumpwerk-header-design.md §3): a new value
+// enters from the right, the curve never rises above a measured one.
+// data-tick is the time between samples, a second unless the page says
+// otherwise.
 (function () {
   const curveEl = document.getElementById("curve");
   if (!curveEl) return;
@@ -190,7 +191,7 @@ function copyText(source) {
   const area = document.getElementById("curve-area");
   const parse = (s) => (s || "").split(",").filter(Boolean).map(Number);
 
-  // One point more than shown, kept beyond the RIGHT edge (§5.3): hist[i]
+  // One point more than shown, kept beyond the RIGHT edge: hist[i]
   // sits at i*STEP, so the newest value is at W+STEP, clipped by the SVG's
   // own viewBox until the transform below slides it into view. A spare
   // point on the left would leave a gap at the right edge for up to a
@@ -198,11 +199,11 @@ function copyText(source) {
   let values = parse(curveEl.dataset.samples);
   let hist = [values[0] || 0, ...values];
   let since = performance.now();
-  const scaleOf = (v) => Math.max(Math.max(...v) * 1.15, 1e6); // as curveScale in curve.go
+  const scaleOf = (v) => Math.max(Math.max(...v) * 1.15, 1e6); // as CurveScale in curve.go
   let scale = scaleOf(hist), scaleTarget = scale;
 
   // Monotone cubic (Fritsch–Carlson): round, but never below zero or above
-  // a value actually measured (§5.3).
+  // a value actually measured.
   function smooth(pts) {
     const n = pts.length, dx = [], m = [], s = [];
     for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0]; s[i] = (pts[i + 1][1] - pts[i][1]) / dx[i]; }

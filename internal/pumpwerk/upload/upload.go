@@ -1,5 +1,6 @@
 // Package upload wires the building blocks into a single run: source file →
-// ZIP/AES → segments → yEnc → NNTP, with PAR2 alongside.
+// ZIP/AES (version 1) or folder → 7z (version 2) → segments → yEnc → NNTP,
+// with PAR2 alongside.
 //
 // The source is read exactly once. What comes out of it flows straight
 // through; nothing touches disk.
@@ -17,6 +18,7 @@ import (
 	"github.com/us3tech/us3/internal/shared/i18n"
 	"github.com/us3tech/us3/internal/shared/nntp"
 	"github.com/us3tech/us3/internal/shared/par2"
+	"github.com/us3tech/us3/internal/shared/sevenz"
 	"github.com/us3tech/us3/internal/shared/source"
 	"github.com/us3tech/us3/internal/shared/token"
 	"github.com/us3tech/us3/internal/shared/yenc"
@@ -78,9 +80,10 @@ type Options struct {
 	PAR2Budget int64
 
 	// Reopen yields the source again from the beginning. Required as soon
-	// as PAR2Budget forces more than one pass — the ZIP stream is
-	// reproducible byte for byte from source and token (Spec §6), so every
-	// pass sees the same data blocks.
+	// as PAR2Budget forces more than one pass — the stream is reproducible
+	// byte for byte from source and token (Spec §6, §13.5), so every pass
+	// sees the same data blocks. Version 2 ignores it: a further pass opens
+	// the files again through Tree.Open.
 	Reopen func() (io.ReadCloser, error)
 
 	// OnPosted reports every article that reached the server — by kind and
@@ -91,14 +94,22 @@ type Options struct {
 	//
 	// Called concurrently from multiple workers; the receiver must lock
 	// itself.
+	//
+	// A directory segment of version 2 goes out twice (Spec §13.7); each
+	// copy is reported with its own generation.
 	OnPosted func(kind source.Kind, index int, gen uint8)
+
+	// Tree is the folder of a version 2 upload; Run's src must then be nil.
+	// A version 1 upload takes src and leaves Tree nil.
+	Tree *sevenz.Tree
 }
 
 // selective reports whether only part of the upload is being renewed.
 func (o Options) selective() bool { return o.OnlySegments != nil || o.OnlyPAR2 != nil }
 
 type Result struct {
-	Segments  int
+	Segments  int // indices, not articles
+	DirCopies int // second copies of directory segments (Spec §13.7)
 	PAR2Parts int
 	Bytes     int64 // actual article bytes sent
 	Duration  time.Duration
@@ -127,6 +138,18 @@ func Run(ctx context.Context, src io.Reader, o Options) (Result, error) {
 	if o.Group == "" || o.From == "" {
 		return res, errors.New(i18n.T("group and sender are required"))
 	}
+	if err := checkSource(src, o); err != nil {
+		return res, err
+	}
+	var layout *sevenz.Layout
+	var dirs map[int]bool
+	if tok.Version == 2 {
+		var err error
+		if layout, err = v2Layout(tok, o.Tree); err != nil {
+			return res, err
+		}
+		dirs = dirSegments(tok, layout)
+	}
 
 	nSeg := int(tok.NSeg())
 	name := ArticleName(tok)
@@ -139,7 +162,7 @@ func Run(ctx context.Context, src io.Reader, o Options) (Result, error) {
 	needPAR2 := tok.Recovery > 0 && (!o.selective() || len(o.OnlyPAR2) > 0)
 	if needPAR2 {
 		var err error
-		geo, err = par2.NewGeometry(tok.ZipSize(), blockLen, int(tok.Recovery), par2.DefaultTargetBlocks)
+		geo, err = par2.NewGeometry(tok.StreamSize(), blockLen, int(tok.Recovery), par2.DefaultTargetBlocks)
 		if err != nil {
 			return res, fmt.Errorf("%s: %w", i18n.T("PAR2 geometry"), err)
 		}
@@ -169,13 +192,19 @@ func Run(ctx context.Context, src io.Reader, o Options) (Result, error) {
 	if o.OnlySegments != nil {
 		expect = len(o.OnlySegments)
 	}
-	pool, err := newPool(ctx, o, name, expect, i18n.T("data"))
+	copies := 0
+	for i := range dirs {
+		if g, want := o.OnlySegments[i]; o.OnlySegments == nil || (want && g == 0) {
+			copies++
+		}
+	}
+	pool, err := newPool(ctx, o, name, expect+copies, i18n.T("data"))
 	if err != nil {
 		return res, err
 	}
 
-	// The ZIP stream flows into the segmenter and, if wanted, into the PAR2
-	// encoder at the same time.
+	// The stream, ZIP or 7z, flows into the segmenter and, if wanted, into
+	// the PAR2 encoder at the same time.
 	seg := &segmenter{size: blockLen, emit: func(i int, b []byte) error {
 		gen := uint8(0)
 		if o.OnlySegments != nil {
@@ -185,25 +214,30 @@ func Run(ctx context.Context, src io.Reader, o Options) (Result, error) {
 			}
 			gen = g
 		}
-		return pool.submit(job{id: tok.SegmentID(uint64(i), gen), index: i, data: b,
+		j := job{id: tok.SegmentID(uint64(i), gen), index: i, data: b,
 			kind: source.Segment, gen: gen, articleNo: i,
-			total: nSeg, begin: int64(i)*int64(blockLen) + 1, stream: tok.ZipSize()})
+			total: nSeg, begin: int64(i)*int64(blockLen) + 1, stream: tok.StreamSize()}
+		if err := pool.submit(j); err != nil {
+			return err
+		}
+		// The copy differs only in its message ID; both workers merely read b.
+		if dirs[i] && gen == 0 {
+			j.id, j.gen = tok.SegmentID(uint64(i), 1), 1
+			return pool.submit(j)
+		}
+		return nil
 	}}
 	var sink io.Writer = seg
 	if p2async != nil {
 		sink = io.MultiWriter(seg, p2async)
 	}
 
-	zw, err := zipaes.NewWriter(sink, tok.Password(), tok.Salt(), int64(tok.FileSize), tok.Extension)
-	if err != nil {
-		return res, fmt.Errorf("%s: %w", i18n.T("ZIP writer"), err)
-	}
-	if _, err := io.CopyBuffer(zw, src, make([]byte, 1<<20)); err != nil {
+	if err := writeStream(ctx, sink, src, o, layout); err != nil {
 		// Not every error arriving here comes from the source: submit
 		// returns ctx.Err() or a worker's own error, and that propagates up
-		// through seg.Write and the ZIP writer to here. Ask the pool for its
-		// reason first — otherwise the message sends the operator to check
-		// the disk while the network was the actual problem.
+		// through seg.Write and the stream writer to here. Ask the pool for
+		// its reason first — otherwise the message sends the operator to
+		// check the disk while the network was the actual problem.
 		//
 		// Asked before abort, and that order is the point: abort waits for
 		// the workers, a worker still in flight fails on its way out, and
@@ -214,22 +248,11 @@ func Run(ctx context.Context, src io.Reader, o Options) (Result, error) {
 		if reason != nil {
 			return res, reason
 		}
-		return res, fmt.Errorf("%s: %w", i18n.T("read source"), err)
+		return res, err
 	}
 	if err := ctx.Err(); err != nil {
 		pool.abort()
 		return res, err
-	}
-	if err := zw.Close(); err != nil {
-		// Same risk of misattribution as above, and the same order: ask,
-		// then shut down. zw.Close writes the rest of the stream and
-		// carries the pool's error up with it.
-		reason := pool.reason()
-		pool.abort()
-		if reason != nil {
-			return res, reason
-		}
-		return res, fmt.Errorf("%s: %w", i18n.T("close ZIP stream"), err)
 	}
 	if err := seg.flush(); err != nil {
 		pool.abort()
@@ -239,6 +262,7 @@ func Run(ctx context.Context, src io.Reader, o Options) (Result, error) {
 		return res, fmt.Errorf("%s: %w", i18n.T("data segments"), err)
 	}
 	res.Segments = expect
+	res.DirCopies = copies
 	res.Bytes += pool.bytes
 
 	if err := ctx.Err(); err != nil {
@@ -265,7 +289,7 @@ func Run(ctx context.Context, src io.Reader, o Options) (Result, error) {
 				return res, err
 			}
 			part, err := recoveryPass(ctx, o, geo,
-				par2.Range{From: from, To: min(from+perPass, geo.ParityBlocks)})
+				par2.Range{From: from, To: min(from+perPass, geo.ParityBlocks)}, layout)
 			if err != nil {
 				return res, err
 			}
@@ -325,6 +349,103 @@ func Run(ctx context.Context, src io.Reader, o Options) (Result, error) {
 
 	res.Duration = time.Since(start)
 	return res, nil
+}
+
+// checkSource refuses a run whose source does not match the token's version
+// before anything is posted.
+func checkSource(src io.Reader, o Options) error {
+	if o.Token.Version == 2 {
+		if src != nil || o.Tree == nil {
+			return errors.New(i18n.T("a version 2 upload takes a folder and no source stream"))
+		}
+		return nil
+	}
+	if src == nil || o.Tree != nil {
+		return errors.New(i18n.T("a version 1 upload takes a source stream and no folder"))
+	}
+	return nil
+}
+
+// v2Layout lays the folder out and holds it against the size the token
+// carries: the token may already be handed out, and a folder that changed
+// since would post a stream nobody can find the end of.
+func v2Layout(t token.Token, tree *sevenz.Tree) (*sevenz.Layout, error) {
+	if t.Version != 2 || tree == nil {
+		return nil, errors.New(i18n.T("only a version 2 upload of a folder has directory segments"))
+	}
+	l, err := sevenz.NewLayout(tree.Entries, sevenz.KeysOf(t))
+	if err != nil {
+		return nil, err
+	}
+	if l.StreamSize() != t.StreamSize() {
+		return nil, otherStream(tree, l.StreamSize(), t)
+	}
+	return l, nil
+}
+
+// SameStream holds a fresh scan against the stream the token names: only
+// the unchanged source yields byte-identical segments (Spec §6, §13.5).
+// Every repost asks it before posting; the size is all a token can say.
+func SameStream(t token.Token, tree *sevenz.Tree) error {
+	size, err := sevenz.StreamSize(tree.Entries)
+	if err != nil {
+		return err
+	}
+	if size != t.StreamSize() {
+		return otherStream(tree, size, t)
+	}
+	return nil
+}
+
+func otherStream(tree *sevenz.Tree, size int64, t token.Token) error {
+	return errors.New(i18n.Tf("The source %s now makes a stream of %d bytes, but the token names %d; it is no longer the same source.",
+		tree.Root, size, t.StreamSize()))
+}
+
+// DirSegments names the indices a full version 2 run posts twice: segment 0
+// and every segment from the header on (Spec §13.7). On a small folder they
+// may overlap or cover the whole stream.
+func DirSegments(t token.Token, tree *sevenz.Tree) (map[int]bool, error) {
+	l, err := v2Layout(t, tree)
+	if err != nil {
+		return nil, err
+	}
+	return dirSegments(t, l), nil
+}
+
+func dirSegments(t token.Token, l *sevenz.Layout) map[int]bool {
+	dirs := map[int]bool{0: true}
+	for i := l.DirFrom(t.BlockLen()); i < int(t.NSeg()); i++ {
+		dirs[i] = true
+	}
+	return dirs
+}
+
+// writeStream produces the posted stream into sink: the ZIP from src for
+// version 1, the 7z stream from the folder for version 2 (l is its layout).
+// Every PAR2 pass calls it again; the output is the same byte for byte.
+func writeStream(ctx context.Context, sink io.Writer, src io.Reader, o Options, l *sevenz.Layout) error {
+	tok := o.Token
+	if tok.Version == 2 {
+		if err := sevenz.Write(sink, l, o.Tree.Open); err != nil {
+			return fmt.Errorf("%s: %w", i18n.T("read source"), err)
+		}
+		return nil
+	}
+	zw, err := zipaes.NewWriter(sink, tok.Password(), tok.Salt(), int64(tok.FileSize), tok.Extension)
+	if err != nil {
+		return fmt.Errorf("%s: %w", i18n.T("ZIP writer"), err)
+	}
+	if _, err := io.CopyBuffer(zw, src, make([]byte, 1<<20)); err != nil {
+		return fmt.Errorf("%s: %w", i18n.T("read source"), err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := zw.Close(); err != nil {
+		return fmt.Errorf("%s: %w", i18n.T("close ZIP stream"), err)
+	}
+	return nil
 }
 
 // ArticleName is a shorthand for token.Token.ArticleName.
@@ -668,7 +789,7 @@ func blocksPerPass(geo par2.Geometry, o Options) (int, error) {
 			"PAR2 needs %.1f MB for one recovery block, the budget is %.1f MB",
 			float64(geo.Par2BlockLen)/1e6, float64(o.PAR2Budget)/1e6))
 	}
-	if o.Reopen == nil {
+	if o.Reopen == nil && o.Token.Version != 2 {
 		return 0, errors.New(i18n.Tf(
 			"PAR2 needs %.1f GB, the budget is %.1f GB — that takes several passes "+
 				"over the source, and this run cannot reopen it",
@@ -678,33 +799,38 @@ func blocksPerPass(geo par2.Geometry, o Options) (int, error) {
 	return n, nil
 }
 
-// recoveryPass reads the source once more, reproduces the ZIP stream from
-// it and accumulates only the blocks of rng. Nothing is posted here and
-// nothing is segmented: the articles went out in the first pass.
+// recoveryPass reads the source once more, reproduces the stream from it and
+// accumulates only the blocks of rng. Nothing is posted here and nothing is
+// segmented: the articles went out in the first pass.
 func recoveryPass(ctx context.Context, o Options, geo par2.Geometry,
-	rng par2.Range) ([]byte, error) {
+	rng par2.Range, l *sevenz.Layout) ([]byte, error) {
 
 	enc, err := par2.NewEncoderRange(geo, ArticleName(o.Token), rng)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", i18n.T("PAR2 encoder"), err)
 	}
-	src, err := o.Reopen()
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", i18n.T("reopen source"), err)
+	var src io.Reader
+	if o.Token.Version == 2 {
+		tree := *o.Tree
+		open := tree.Open
+		tree.Open = func(p string) (io.ReadCloser, error) {
+			f, err := open(p)
+			if err != nil {
+				return nil, err
+			}
+			return ctxReadCloser{&ctxReader{ctx: ctx, r: f}, f}, nil
+		}
+		o.Tree = &tree
+	} else {
+		f, err := o.Reopen()
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", i18n.T("reopen source"), err)
+		}
+		defer f.Close()
+		src = &ctxReader{ctx: ctx, r: f}
 	}
-	defer src.Close()
-
-	tok := o.Token
-	zw, err := zipaes.NewWriter(enc, tok.Password(), tok.Salt(),
-		int64(tok.FileSize), tok.Extension)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", i18n.T("ZIP writer"), err)
-	}
-	if _, err := io.CopyBuffer(zw, &ctxReader{ctx: ctx, r: src}, make([]byte, 1<<20)); err != nil {
-		return nil, fmt.Errorf("%s: %w", i18n.T("read source"), err)
-	}
-	if err := zw.Close(); err != nil {
-		return nil, fmt.Errorf("%s: %w", i18n.T("close ZIP stream"), err)
+	if err := writeStream(ctx, enc, src, o, l); err != nil {
+		return nil, err
 	}
 	if err := enc.Close(); err != nil {
 		return nil, fmt.Errorf("%s: %w", i18n.T("close PAR2"), err)
@@ -724,6 +850,11 @@ func (c *ctxReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	return c.r.Read(p)
+}
+
+type ctxReadCloser struct {
+	io.Reader
+	io.Closer
 }
 
 // ---------------------------------------------------------- posting by hand
@@ -784,7 +915,7 @@ func PostSegments(ctx context.Context, o Options, data map[int][]byte,
 		if err := pool.submit(job{
 			id: tok.SegmentID(uint64(i), gen), index: i, data: data[i],
 			kind: source.Segment, gen: gen, articleNo: i, total: nSeg,
-			begin: int64(i)*int64(blockLen) + 1, stream: tok.ZipSize(),
+			begin: int64(i)*int64(blockLen) + 1, stream: tok.StreamSize(),
 		}); err != nil {
 			pool.abort()
 			return res, err

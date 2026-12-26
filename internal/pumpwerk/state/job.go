@@ -33,12 +33,29 @@ const (
 type Job struct {
 	ID     string `json:"id"`
 	Source string `json:"source"`
-	Size   int64  `json:"size"`
+	// Size is the file's size, or for version 2 the sum of the entry sizes.
+	Size int64 `json:"size"`
+
+	// Format is the token version; 0, as in every job written before
+	// version 2, means 1. Files counts the entries with content and Skipped
+	// the links and special files the scan left out (Spec §13.3); both are
+	// version 2 only.
+	Format  uint8 `json:"format,omitempty"`
+	Files   int   `json:"files,omitempty"`
+	Skipped int   `json:"skipped,omitempty"`
+	// Dir: the source was a folder when the job was enqueued. It decides
+	// the link's title for the job's whole life, whatever becomes of the
+	// source.
+	Dir bool `json:"dir,omitempty"`
 
 	// Token is set as soon as it's generated — and that's before the first
 	// article goes out. If the process were lost in between, the articles
 	// would lie unfindable in Usenet.
 	Token string `json:"token,omitempty"`
+	// Tree is a version 2 job's sevenz.Fingerprint, taken with the token:
+	// a rename of equal length keeps the stream size but not the header.
+	// Empty in jobs stored before it was kept.
+	Tree string `json:"tree,omitempty"`
 
 	Status Status `json:"status"`
 	Error  string `json:"error,omitempty"`
@@ -53,6 +70,10 @@ type Job struct {
 	LastCheck       time.Time `json:"last_check,omitempty"`
 	SegmentsMissing int       `json:"segments_missing,omitempty"`
 	PAR2Missing     int       `json:"par2_missing,omitempty"`
+	// DirThin counts the version 2 directory segments readable in one
+	// generation only (Spec §13.7): nothing is missing yet, but one more loss
+	// would make the folder unopenable.
+	DirThin int `json:"dir_thin,omitempty"`
 
 	// Repairable says what the upload still hangs on in an emergency:
 	// "source" — the unchanged source file is still there, every segment is
@@ -114,6 +135,14 @@ type Job struct {
 	// NoticePending: a finding turned the job red and its notice has not
 	// gone out yet, so a restart sends it (docs/pumpwerk-aftercare-design.md §9).
 	NoticePending bool `json:"notice_pending,omitempty"`
+}
+
+// Version is the job's token version: 1 or 2.
+func (j *Job) Version() uint8 {
+	if j.Format == 0 {
+		return 1
+	}
+	return j.Format
 }
 
 // Second is a job's state at the second provider.

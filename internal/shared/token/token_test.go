@@ -49,7 +49,7 @@ func TestGoldenVectors(t *testing.T) {
 			{"extension", tok.Extension, "mkv"},
 			{"recovery", tok.Recovery, uint8(12)},
 			{"blockLen", tok.BlockLen(), 384_000},
-			{"zipSize", tok.ZipSize(), int64(4_699_980_060)},
+			{"zipSize", tok.StreamSize(), int64(4_699_980_060)},
 			{"nSeg", tok.NSeg(), int64(12_240)},
 		} {
 			if c.got != c.want {
@@ -232,5 +232,91 @@ func TestExtensionOf(t *testing.T) {
 		if got, err := ExtensionOf(name); err == nil {
 			t.Errorf("%s was accepted as %q", name, got)
 		}
+	}
+}
+
+func TestV2RoundTrip(t *testing.T) {
+	tok, err := NewV2(32500861, 375, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ParseToken(tok.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Version != 2 || got.StreamSize() != 32500861 || got.NSeg() != 85 {
+		t.Errorf("version %d, stream size %d, nseg %d", got.Version, got.StreamSize(), got.NSeg())
+	}
+	if got.Extension != "" || got.FileSize != 0 {
+		t.Errorf("extension %q, file size %d", got.Extension, got.FileSize)
+	}
+	if !strings.HasSuffix(got.ArticleName(), ".7z") {
+		t.Errorf("article name %q", got.ArticleName())
+	}
+}
+
+func v2Blob(t *testing.T, mutate func(b []byte)) string {
+	t.Helper()
+	tok, err := NewV2(1000, 375, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := append([]byte(nil), tok.Blob...)
+	mutate(b)
+	binary.LittleEndian.PutUint32(b[51:55], crc32.ChecksumIEEE(b[0:51]))
+	return "us3" + base64.RawURLEncoding.EncodeToString(b)
+}
+
+func TestV2RejectsReservedBytes(t *testing.T) {
+	s := v2Blob(t, func(b []byte) { copy(b[47:50], "mkv") })
+	if _, err := ParseToken(s); err == nil {
+		t.Error("reserved bytes mkv were accepted")
+	}
+}
+
+func TestUnknownVersionIsRejected(t *testing.T) {
+	s := v2Blob(t, func(b []byte) { b[0] = 3 })
+	if _, err := ParseToken(s); err == nil {
+		t.Error("version 3 was accepted")
+	}
+}
+
+func TestV2DerivationsDifferFromV1(t *testing.T) {
+	v2, err := NewV2(1000, 375, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := append([]byte(nil), v2.Blob...)
+	b[0] = 1
+	binary.LittleEndian.PutUint32(b[51:55], crc32.ChecksumIEEE(b[0:51]))
+	// v1 needs a valid extension in the reserved bytes
+	copy(b[47:50], "mkv")
+	binary.LittleEndian.PutUint32(b[51:55], crc32.ChecksumIEEE(b[0:51]))
+	v1, err := ParseToken("us3" + base64.RawURLEncoding.EncodeToString(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v1.Password() == v2.Password() {
+		t.Error("password equal")
+	}
+	if string(v1.Salt()) == string(v2.Salt()) {
+		t.Error("salt equal")
+	}
+	if v1.SegmentID(0, 0) == v2.SegmentID(0, 0) {
+		t.Error("segment ID equal")
+	}
+}
+
+func TestFileIVDependsOnIndex(t *testing.T) {
+	tok, err := NewV2(1000, 375, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b, h := tok.FileIV(0), tok.FileIV(1), tok.HeaderIV()
+	if len(a) != 16 || len(b) != 16 || len(h) != 16 {
+		t.Fatalf("lengths %d %d %d", len(a), len(b), len(h))
+	}
+	if string(a) == string(b) || string(a) == string(h) || string(b) == string(h) {
+		t.Error("IVs are not distinct")
 	}
 }

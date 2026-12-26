@@ -149,7 +149,7 @@ func TestACheckStoresWhereArticlesAreMissing(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		geo, err := par2.NewGeometry(tok.ZipSize(), tok.BlockLen(), int(tok.Recovery), par2.DefaultTargetBlocks)
+		geo, err := par2.NewGeometry(tok.StreamSize(), tok.BlockLen(), int(tok.Recovery), par2.DefaultTargetBlocks)
 		if err != nil {
 			t.Fatal(err)
 		}

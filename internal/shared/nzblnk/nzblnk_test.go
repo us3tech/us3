@@ -213,3 +213,19 @@ func TestLinkWithoutQueryIsForeign(t *testing.T) {
 		t.Errorf("got %v, want a foreign link", err)
 	}
 }
+
+// Spec §13.8: a version 2 entry is a folder; t names it and no extension
+// is added.
+func TestV2LinkPathHasNoExtension(t *testing.T) {
+	tok, err := token.NewV2(5_000_000, 128, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := ParseLink("nzblnk:?t=Trips%2FMountain+Hike+2026&h=" + tok.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Trips/Mountain Hike 2026"; l.Path() != want {
+		t.Errorf("path %q, want %q", l.Path(), want)
+	}
+}

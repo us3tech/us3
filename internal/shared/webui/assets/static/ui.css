@@ -1,55 +1,83 @@
 /*
  * The look both tools share (docs/shared-webui-design.md §2), loaded
- * before the app's own stylesheet. It follows shadcn/ui (MIT, © 2023
- * shadcn): its zinc theme's HSL tokens, radius and component shapes, in
- * plain CSS without React (docs/web-design.md §2.7). Geist: SIL Open Font
- * License 1.1, see fonts/OFL.txt. Icons: Lucide, ISC (parts MIT), see
+ * before the app's own stylesheet: our own design "Paper", light and
+ * dimmed (docs/web-design.md §2.7). Manrope: SIL Open Font License 1.1,
+ * see fonts/OFL.txt. Icons: Lucide, ISC (parts MIT), see
  * icons-LICENSE.txt.
  */
 @font-face {
-  font-family: "Geist";
-  src: url("fonts/Geist-Variable.woff2") format("woff2");
-  font-weight: 100 900;
+  font-family: "Manrope";
+  src: url("fonts/Manrope-Variable.woff2") format("woff2");
+  font-weight: 200 800;
   font-display: swap;
 }
 
+/* HSL components, so a rule can add alpha: hsl(var(--primary) / 0.5). */
 :root {
-  --background: 0 0% 100%;
-  --foreground: 240 10% 3.9%;
+  --background: 48 18.5% 94.7%;
   --card: 0 0% 100%;
-  --primary: 240 5.9% 10%;
-  --primary-foreground: 0 0% 98%;
-  --secondary: 240 4.8% 95.9%;
-  --secondary-foreground: 240 5.9% 10%;
-  --muted: 240 4.8% 95.9%;
-  --muted-foreground: 240 3.8% 46.1%;
-  --destructive: 0 84.2% 60.2%;
-  --destructive-text: 0 84.2% 60.2%;
+  --raised: 48 23.8% 95.9%;
+  --foreground: 240 8% 9.8%;
+  --muted-foreground: 240 3.9% 40.4%;
+  /* The draft's #8A8A92 reads at 3.4:1 on paper; #6E6E76 reaches 4.5:1. */
+  --faint: 240 3.5% 44.7%;
+  --border: 45 12.9% 87.8%;
+  --separator: 42.9 18.9% 92.7%;
+  --input: 46.7 11.7% 84.9%;
+  --primary: 231.2 70.1% 50.2%;
+  --primary-foreground: 0 0% 100%;
+  --primary-soft: 229.2 86.2% 88.6%;
+  --link: 231.2 70.1% 50.2%;
+  --secondary: 45 15.4% 89.8%;
+  --secondary-foreground: 240 8% 9.8%;
+  --pill: 0 0% 100%;
+  --ink: 240 8% 9.8%;
+  --ink-foreground: 0 0% 100%;
+  /* The dark card (WebDAV) stays dark when dimmed, unlike --ink. */
+  --card-ink: 240 8% 9.8%;
+  --card-ink-foreground: 48 18.5% 94.7%;
+  --card-ink-muted: 51.4 4.8% 71.2%;
+  --warning-bg: 38.2 89.2% 92.7%;
+  --warning-text: 32.5 100% 21%;
+  --success: 142.4 71.8% 29.2%;
+  /* Darker than the red of old: white on it and it on paper reach 4.5:1. */
+  --destructive: 0 72.2% 50.6%;
+  --destructive-text: 0 73.7% 41.8%;
   --destructive-foreground: 0 0% 98%;
-  --warning: 38 92% 50%;
-  --border: 240 5.9% 90%;
-  --input: 240 5.9% 90%;
-  --ring: 240 10% 3.9%;
-  --radius: 0.5rem;
+  --ring: 231.2 70.1% 50.2%;
+  --radius: 0.75rem;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: 240 3.4% 11.4%;
-    --foreground: 240 11.1% 96.5%;
-    --card: 240 2.2% 17.6%;
-    --primary: 240 11.1% 96.5%;
-    --primary-foreground: 240 3.4% 11.4%;
-    --secondary: 240 1.7% 23.1%;
-    --secondary-foreground: 240 11.1% 96.5%;
-    --muted: 240 1.7% 23.1%;
-    --muted-foreground: 240 3.5% 61%;
+    --background: 240 4.5% 17.3%;
+    --card: 240 5.5% 21.6%;
+    --raised: 240 5.9% 20%;
+    --foreground: 50 13.6% 91.4%;
+    --muted-foreground: 52.5 4.4% 64.3%;
+    --faint: 51.4 3.7% 62.5%;
+    --border: 240 5.5% 28.6%;
+    --separator: 240 5.3% 25.7%;
+    --input: 240 5.1% 30.6%;
+    --primary: 229.5 100% 75.3%;
+    --primary-foreground: 230 56.8% 14.5%;
+    --primary-soft: 230.6 31.2% 43.9%;
+    --link: 229.9 100% 80.2%;
+    --secondary: 240 5.6% 14.1%;
+    --secondary-foreground: 50 13.6% 91.4%;
+    --pill: 240 5.3% 25.7%;
+    --ink: 50 13.6% 91.4%;
+    --ink-foreground: 240 6.2% 12.5%;
+    --card-ink: 240 5.4% 14.5%;
+    --card-ink-foreground: 50 13.6% 91.4%;
+    --card-ink-muted: 52.5 4.4% 64.3%;
+    --warning-bg: 38.6 39.6% 20.8%;
+    --warning-text: 38.7 84.3% 75.1%;
+    --success: 138.7 59.2% 70.2%;
     --destructive: 0 62.8% 30.6%;
-    --destructive-text: 0 84% 70%;
+    --destructive-text: 0 84% 73%;
     --destructive-foreground: 0 0% 98%;
-    --border: 240 1.8% 22.4%;
-    --input: 240 1.4% 28.6%;
-    --ring: 240 4.9% 83.9%;
+    --ring: 229.5 100% 75.3%;
     color-scheme: dark;
   }
 }
@@ -61,67 +89,98 @@
 html { background: hsl(var(--background)); }
 body {
   margin: 0;
-  font: 14px/1.5 "Geist", ui-sans-serif, system-ui, sans-serif;
+  font: 15px/1.5 "Manrope", ui-sans-serif, system-ui, sans-serif;
   color: hsl(var(--foreground));
   -webkit-font-smoothing: antialiased;
 }
-a { color: inherit; }
-h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 1rem; }
-h2 { font-size: 1rem; font-weight: 600; margin: 0 0 0.75rem; }
+a { color: hsl(var(--link)); }
+.tabs a, .btn a, .pill, .pill a { color: inherit; }
+h1 { font-size: 2.5rem; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1; margin: 0 0 1.25rem; overflow-wrap: anywhere; }
+h2 { font-size: 1.375rem; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 0.75rem; }
+.eyebrow { font-size: 0.875rem; font-weight: 700; color: hsl(var(--muted-foreground)); margin: 0 0 0.5rem; }
+.display { font-size: 3.5rem; font-weight: 800; letter-spacing: -0.04em; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .muted { color: hsl(var(--muted-foreground)); }
+.faint { color: hsl(var(--faint)); }
 .num { font-variant-numeric: tabular-nums; }
 
-/* The bar: name, three tabs, the notice on the right. */
+/* The bar: the brand left, the tabs in the middle, pill and log-out right. */
 .bar {
-  display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap;
-  padding: 0.75rem 1.5rem; border-bottom: 1px solid hsl(var(--border));
+  display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+  padding: 1.25rem 2rem;
 }
-.brand { display: flex; align-items: center; gap: 0.5rem; font-weight: 700; letter-spacing: -0.02em; }
-.tabs { display: flex; gap: 0.25rem; }
+.brand {
+  display: flex; align-items: center; gap: 0.625rem; flex: 1 1 10rem;
+  font-size: 1.1875rem; font-weight: 800; letter-spacing: -0.02em;
+}
+.brand img { width: 1.75rem; height: 1.75rem; }
+.bar-end { display: flex; align-items: center; justify-content: flex-end; gap: 0.625rem; flex: 1 1 10rem; flex-wrap: wrap; }
+.tabs { display: flex; flex-wrap: wrap; padding: 4px; border-radius: 999px; background: hsl(var(--secondary)); }
 .tabs a {
-  padding: 0.375rem 0.75rem; border-radius: calc(var(--radius) - 2px);
-  text-decoration: none; color: hsl(var(--muted-foreground)); font-weight: 500;
+  display: flex; align-items: center; gap: 0.5rem; min-height: 40px; padding: 0 1.25rem;
+  border-radius: 999px; text-decoration: none; font-weight: 600;
 }
+.tabs a:not([aria-current="page"]) { color: hsl(var(--muted-foreground)); }
 .tabs a:hover { color: hsl(var(--foreground)); }
-.tabs a[aria-current="page"] { background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground)); }
-.notice-open {
-  margin-left: auto; font-size: 0.8125rem; color: hsl(var(--muted-foreground));
-  text-decoration: none; border: 1px solid hsl(var(--border));
-  border-radius: 999px; padding: 0.125rem 0.625rem;
+.tabs a[aria-current="page"] {
+  background: hsl(var(--pill)); color: hsl(var(--foreground)); font-weight: 700;
+  box-shadow: 0 1px 2px rgb(23 23 27 / 0.08);
 }
-.notice-open:hover { color: hsl(var(--foreground)); }
-.logout { margin-left: auto; }
+.tab-dot { width: 7px; height: 7px; border-radius: 50%; background: hsl(var(--warning-text)); flex: none; }
 
-main { max-width: 60rem; margin: 0 auto; padding: 1.5rem; }
+.pill {
+  display: inline-flex; align-items: center; gap: 0.375rem; height: 36px; padding: 0 0.875rem;
+  border-radius: 999px; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap;
+  background: hsl(var(--card)); border: 1px solid hsl(var(--border));
+}
+.pill-warning { background: hsl(var(--warning-bg)); color: hsl(var(--warning-text)); border-color: transparent; }
+.pill .icon { width: 15px; height: 15px; }
+.logout { margin: 0; }
+
+main { max-width: 65rem; margin: 0 auto; padding: 1.5rem 2rem 3.5rem; }
+@media (max-width: 40rem) {
+  .bar { padding: 1rem; }
+  main { padding: 1rem 1rem 2.5rem; }
+  .tabs a { padding: 0 0.875rem; }
+}
 
 .card {
   background: hsl(var(--card)); border: 1px solid hsl(var(--border));
-  border-radius: calc(var(--radius) + 4px); padding: 1.25rem; margin-bottom: 1.25rem;
-  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  border-radius: 22px; padding: 1.75rem; margin-bottom: 1.25rem;
 }
+.card-ink { background: hsl(var(--card-ink)); color: hsl(var(--card-ink-foreground)); border-color: transparent; }
+.card-ink .eyebrow, .card-ink .muted { color: hsl(var(--card-ink-muted)); }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-  height: 2.25rem; padding: 0 1rem; border-radius: calc(var(--radius) - 2px);
-  font: inherit; font-weight: 500; cursor: pointer; text-decoration: none;
+  height: 48px; padding: 0 1.25rem; border-radius: 12px;
+  font: inherit; font-weight: 700; cursor: pointer; text-decoration: none; white-space: nowrap;
   border: 1px solid transparent;
   background: hsl(var(--primary)); color: hsl(var(--primary-foreground));
 }
 .btn:hover { opacity: 0.9; }
-.btn:focus-visible, .input:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+.btn[disabled] { opacity: 0.5; cursor: default; }
+.btn:focus-visible, .input:focus-visible, .pill:focus-visible, .tabs a:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
 .btn-secondary { background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground)); }
-.btn-outline { background: transparent; color: inherit; border-color: hsl(var(--input)); }
+.btn-outline { background: hsl(var(--card)); color: hsl(var(--foreground)); border-color: hsl(var(--input)); }
+.btn-outline:hover { background: hsl(var(--raised)); opacity: 1; }
 .btn-destructive { background: hsl(var(--destructive)); color: hsl(var(--destructive-foreground)); }
-.btn-ghost { background: transparent; color: inherit; height: 2rem; padding: 0 0.5rem; }
-.btn-ghost:hover { background: hsl(var(--secondary)); opacity: 1; }
+.btn-ink { height: 40px; padding: 0 1rem; border-radius: 999px; background: hsl(var(--ink)); color: hsl(var(--ink-foreground)); }
+/* Paper and ink in both schemes: the card is dark in both. */
+.card-ink .btn-ink { background: hsl(48 18.5% 94.7%); color: hsl(240 8% 9.8%); }
+/* Icon-only buttons are 40×40; one with a word grows around it. */
+.btn-ghost {
+  height: 40px; min-width: 40px; padding: 0 0.625rem; border-radius: 10px;
+  background: transparent; color: hsl(var(--muted-foreground));
+}
+.btn-ghost:hover { background: hsl(var(--raised)); color: hsl(var(--foreground)); opacity: 1; }
 
 .input, select.input {
-  height: 2.25rem; width: 100%; padding: 0 0.75rem; font: inherit; color: inherit;
-  background: transparent; border: 1px solid hsl(var(--input));
-  border-radius: calc(var(--radius) - 2px);
+  height: 48px; width: 100%; padding: 0 0.875rem; font: inherit; color: inherit;
+  background: hsl(var(--card)); border: 1px solid hsl(var(--input));
+  border-radius: 12px;
 }
-.input-large { height: 2.75rem; font-size: 1rem; }
-label { display: block; font-weight: 500; margin-bottom: 0.375rem; }
+.input-large { font-size: 1rem; }
+label { display: block; font-weight: 600; margin-bottom: 0.375rem; }
 .field { margin-bottom: 1rem; }
 .hint { font-size: 0.8125rem; color: hsl(var(--muted-foreground)); margin-top: 0.25rem; }
 .row { display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap; }
@@ -130,15 +189,16 @@ label { display: block; font-weight: 500; margin-bottom: 0.375rem; }
 .check { display: flex; gap: 0.5rem; align-items: center; font-weight: 400; }
 
 .alert {
-  border: 1px solid hsl(var(--border)); border-radius: var(--radius);
-  padding: 0.75rem 1rem; margin-bottom: 1rem;
+  border-radius: 16px; padding: 1rem 1.25rem; margin-bottom: 1rem;
+  background: hsl(var(--card));
 }
-.alert-error { border-color: hsl(var(--destructive-text)); color: hsl(var(--destructive-text)); }
-.alert-warning { border-color: hsl(var(--warning)); }
+.alert-warning { background: hsl(var(--warning-bg)); color: hsl(var(--warning-text)); }
+.alert-warning a { color: inherit; }
+.alert-error { background: hsl(var(--destructive) / 0.12); color: hsl(var(--destructive-text)); }
 [data-status="error"] { color: hsl(var(--destructive-text)); }
 
 .badge {
-  display: inline-block; font-size: 0.75rem; font-weight: 600;
+  display: inline-block; font-size: 0.75rem; font-weight: 700;
   padding: 0.125rem 0.5rem; border-radius: 999px;
   background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground));
 }
@@ -146,15 +206,16 @@ label { display: block; font-weight: 500; margin-bottom: 0.375rem; }
 .icon { flex: none; }
 .btn-ghost .icon { display: block; }
 .menu { position: relative; }
-.menu > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; border-bottom: 0; padding: 0 0.5rem; }
+.menu > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; border-bottom: 0; }
 .menu > summary::-webkit-details-marker { display: none; }
 .menu-list {
-  position: absolute; right: 0; top: 100%; z-index: 10; min-width: 9rem; margin: 0.25rem 0 0; padding: 0.25rem; list-style: none;
-  background: hsl(var(--card)); border: 1px solid hsl(var(--border)); border-radius: calc(var(--radius) - 2px);
-  box-shadow: 0 4px 12px 0 rgb(0 0 0 / 0.15);
+  position: absolute; right: 0; top: 100%; z-index: 10; min-width: 11rem; margin: 0.25rem 0 0; padding: 6px; list-style: none;
+  background: hsl(var(--card)); border: 1px solid hsl(var(--border)); border-radius: 14px;
+  box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.25);
 }
-.menu-item { display: block; width: 100%; text-align: left; padding: 0.375rem 0.5rem; font: inherit; color: inherit; background: transparent; border: 0; border-radius: calc(var(--radius) - 4px); cursor: pointer; }
-.menu-item:hover, .menu-item:focus-visible { background: hsl(var(--secondary)); outline: none; }
+.menu-item { display: block; width: 100%; text-align: left; padding: 10px 12px; font: inherit; font-weight: 600; color: inherit; background: transparent; border: 0; border-radius: 10px; cursor: pointer; }
+.menu-item small { display: block; font-size: 12px; font-weight: 500; color: hsl(var(--muted-foreground)); }
+.menu-item:hover, .menu-item:focus-visible { background: hsl(var(--raised)); outline: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .curve { display: block; width: 100%; height: 3.5rem; margin-top: 0.375rem; overflow: hidden; }
 .curve .line { fill: none; stroke: hsl(var(--primary)); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }

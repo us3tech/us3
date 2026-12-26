@@ -10,9 +10,13 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/us3tech/us3/internal/shared/source/sourcetest"
+	"github.com/us3tech/us3/internal/turbine/library"
 )
 
 // ticketURL mints a ticket directly, for the handler's own tests.
@@ -475,4 +479,121 @@ func TestPlayPathTricksReachNothingProtected(t *testing.T) {
 			t.Errorf("GET %s: %d with %d bytes, want an error below 500 or the film", target, code, len(body))
 		}
 	}
+}
+
+func TestPlayAFileInsideAnArchive(t *testing.T) {
+	f, film := newArchiveFixture(t)
+	want := archiveFiles()
+	code, _, address := f.postPlay("Film/film.mkv")
+	if code != http.StatusOK || !strings.HasSuffix(address, "/Film/film.mkv") {
+		t.Fatalf("POST: %d %q", code, address)
+	}
+	code, h, body := f.fetch("GET", address, "Range", "bytes=1000-5999")
+	if code != http.StatusPartialContent || !bytes.Equal(body, want["film.mkv"][1000:6000]) {
+		t.Fatalf("range: %d, %d bytes", code, len(body))
+	}
+	if ct := h.Get("Content-Type"); ct != "video/x-matroska" {
+		t.Errorf("Content-Type %q", ct)
+	}
+	if code, _, _ := f.fetch("GET", strings.Replace(address, "/Film/film.mkv", "/Film/film.nfo", 1)); code != http.StatusNotFound {
+		t.Errorf("the ticket opened another file: %d", code)
+	}
+
+	// The name is the uploader's text: escaped in the address. A line break
+	// cannot reach the playlist, Spec §13.3 keeps it out of the archive.
+	for _, name := range []string{"Tom & \"Jerry\" <b>.mkv"} {
+		_, _, m3u := f.fetch("GET", f.playlistURL("Film/"+name))
+		lines := strings.Split(strings.TrimSuffix(string(m3u), "\n"), "\n")
+		if len(lines) != 3 || !strings.HasPrefix(lines[2], f.srv.URL+"/play/") {
+			t.Fatalf("playlist for %q:\n%s", name, m3u)
+		}
+		if code, _, body := f.fetch("GET", lines[2]); code != http.StatusOK || !bytes.Equal(body, want[name]) {
+			t.Errorf("%q: %d, %d bytes", name, code, len(body))
+		}
+	}
+
+	for _, p := range []string{"Film", "Film/Subs", "Film/film.nfo", "Film/Subs/de.srt", "Film/Nothing.mkv"} {
+		if code, _, _ := f.postPlay(p); code != http.StatusNotFound {
+			t.Errorf("POST %q: %d, want 404", p, code)
+		}
+		if code, _, _ := f.fetch("GET", f.playlistURL(p)); code != http.StatusNotFound {
+			t.Errorf("playlist %q: %d, want 404", p, code)
+		}
+	}
+
+	// An archive whose directory cannot be fetched is the news server's
+	// failure, not a missing file.
+	g, film := newArchiveFixture(t)
+	u := g.ticketURL("Film/film.mkv")
+	g.news.Remove(film.SegmentID(0, 0))
+	if code, _, _ := g.fetch("GET", u); code != http.StatusBadGateway {
+		t.Errorf("unreachable archive: %d, want 502", code)
+	}
+	if code, _, _ := g.postPlay("Film/film.mkv"); code != http.StatusBadGateway {
+		t.Errorf("POST for an unreachable archive: %d, want 502", code)
+	}
+}
+
+// The share runs on the interface's origin: a page an uploader put in a
+// folder must not run there with the interface's session
+// (docs/webdav-design.md §5).
+func TestTheShareServesNoPageFromAnArchive(t *testing.T) {
+	page := []byte("<!DOCTYPE html><html><body><script>fetch('/settings')</script></body></html>")
+	files := map[string][]byte{
+		"index.html": page,
+		"x.shtml":    page,
+		"b.xhtml":    page,
+		"d.js":       []byte("fetch('/settings')"),
+		"a.svg":      []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>fetch('/settings')</script></svg>`),
+		"page":       page,
+		"Clip.mp4":   sourcetest.Data(20_000, 8),
+	}
+	f := newFixture(t, "Clip")
+	film := sourcetest.UploadV2(t, f.news, files, nil)
+	lines := f.libraryFile() + library.Link{Title: "Film", Token: film}.String() + "\n"
+	if err := os.WriteFile(f.opts.LibraryPath, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.s.sh.Refresh()
+	check := func(what string, h http.Header, ctype string) {
+		t.Helper()
+		if got := h.Get("Content-Type"); got != ctype {
+			t.Errorf("%s: Content-Type %q, want %q", what, got, ctype)
+		}
+		if got := h.Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Errorf("%s: X-Content-Type-Options %q, want nosniff", what, got)
+		}
+		// A media type stays without the sandbox (stream.FileHeaders).
+		csp := ""
+		if ctype == "application/octet-stream" {
+			csp = "sandbox"
+		}
+		if got := h.Get("Content-Security-Policy"); got != csp {
+			t.Errorf("%s: Content-Security-Policy %q, want %q", what, got, csp)
+		}
+	}
+	for name, data := range files {
+		want := "application/octet-stream"
+		if name == "Clip.mp4" {
+			want = "video/mp4"
+		}
+		for _, method := range []string{"GET", "HEAD"} {
+			code, h, body := f.fetch(method, f.srv.URL+"/dav/Film/"+escapePath(name))
+			if code != http.StatusOK || method == "GET" && !bytes.Equal(body, data) {
+				t.Errorf("%s /dav/Film/%s: %d, %d bytes", method, name, code, len(body))
+			}
+			check(method+" /dav/Film/"+name, h, want)
+		}
+	}
+	code, h, body := f.fetch("GET", f.ticketURL("Film/Clip.mp4"))
+	if code != http.StatusOK || !bytes.Equal(body, files["Clip.mp4"]) {
+		t.Errorf("play Film/Clip.mp4: %d, %d bytes", code, len(body))
+	}
+	check("play Film/Clip.mp4", h, "video/mp4")
+
+	// Version 1 keeps the type it always had.
+	_, h, _ = f.fetch("HEAD", f.srv.URL+"/dav/Clip.mkv")
+	check("HEAD /dav/Clip.mkv", h, "video/x-matroska")
+	_, h, _ = f.fetch("HEAD", f.ticketURL("Clip.mkv"))
+	check("play Clip.mkv", h, "video/x-matroska")
 }

@@ -29,10 +29,10 @@ pmpwrk importing `internal/turbine`. So what both need moves down first.
 | `internal/shared/appfile` | the `Key = Value` settings format (read, write atomically, `#` comments, `yes`/`no`), `WriteAtomic`, `Problem`, the instance file and its liveness probe | `internal/turbine/settings` (format, instance), `internal/turbine/library` (`WriteAtomic`, `Problem`) |
 | `internal/shared/webui/auth` | argon2id hash and match, the verifier with its cache and single-slot queue, sessions, login and logout, `inside` (open-redirect guard), the guard with configurable public paths and hooks, `HomeHost` | `internal/turbine/web/auth.go`, `internal/turbine/settings/password.go`, `homeHost` in `web.go` |
 | `internal/shared/desktop` | desktop mode and detach, alerts, the log file, bundle detection, macOS app events, the tray, and the start sequence of a desktop app | `internal/turbine/desktop`, the generic parts of `cmd/turbine/desktop.go` and `cmd/turbine/web.go` |
-| `internal/shared/webui` | base CSS (tokens, card, buttons, fields, menus, alerts, icons, `.sr-only`), Geist, the Lucide icon templates, the generic script (clipboard, settings autosave), the page frame with the bar, the login and quit pages, the settings cards Language, Protection and This computer, `render`, the static file handler | `internal/turbine/web` |
+| `internal/shared/webui` | base CSS in the "Paper" look (tokens for light and dimmed, card, buttons, pills, fields, menus, alerts, icons, `.sr-only`; web-design.md §2.7), Manrope, the Lucide icon templates, the generic script (clipboard, settings autosave), the page frame with the bar, the login and quit pages, the settings cards Language, Protection and This computer, `render`, the static file handler | `internal/turbine/web` |
 
 **Stays in turbine:** the library, its filter and copy menu, playback and
-tickets, the status page and its curve, the news-server and shares cards,
+tickets, the status page with its bars, the news-server and shares cards,
 `internal/turbine/handler` (link handler, autostart, Start menu), the mount,
 `answers.go`.
 

@@ -201,7 +201,7 @@ func TestPAR2StreamMatchesGeometry(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	geo, err := par2.NewGeometry(tok.ZipSize(), tok.BlockLen(), int(tok.Recovery), par2.DefaultTargetBlocks)
+	geo, err := par2.NewGeometry(tok.StreamSize(), tok.BlockLen(), int(tok.Recovery), par2.DefaultTargetBlocks)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,7 +290,7 @@ func TestAssembleByYencPosition(t *testing.T) {
 	}
 
 	order := rand.New(rand.NewSource(3)).Perm(int(tok.NSeg()))
-	file := make([]byte, tok.ZipSize())
+	file := make([]byte, tok.StreamSize())
 	var written int64
 	for _, i := range order {
 		body, err := sp.body(tok.SegmentID(uint64(i), 0))
@@ -301,9 +301,9 @@ func TestAssembleByYencPosition(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p.TotalSize != tok.ZipSize() {
+		if p.TotalSize != tok.StreamSize() {
 			t.Errorf("part %d claims size=%d, the stream is %d bytes long",
-				i, p.TotalSize, tok.ZipSize())
+				i, p.TotalSize, tok.StreamSize())
 		}
 		if want := int64(i)*int64(tok.BlockLen()) + 1; p.Begin != want {
 			t.Errorf("part %d claims begin=%d, expected %d", i, p.Begin, want)
@@ -314,8 +314,8 @@ func TestAssembleByYencPosition(t *testing.T) {
 		copy(file[p.Begin-1:], data) // exactly what a downloader does
 		written += int64(len(data))
 	}
-	if written != tok.ZipSize() {
-		t.Fatalf("%d bytes assembled, expected %d", written, tok.ZipSize())
+	if written != tok.StreamSize() {
+		t.Fatalf("%d bytes assembled, expected %d", written, tok.StreamSize())
 	}
 
 	// The ZIP stream built this way must yield the plaintext back.
@@ -1214,7 +1214,7 @@ func TestPassesPostTheSameArticlesAsOnePass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	geo, err := par2.NewGeometry(tok.ZipSize(), tok.BlockLen(), int(tok.Recovery),
+	geo, err := par2.NewGeometry(tok.StreamSize(), tok.BlockLen(), int(tok.Recovery),
 		par2.DefaultTargetBlocks)
 	if err != nil {
 		t.Fatal(err)

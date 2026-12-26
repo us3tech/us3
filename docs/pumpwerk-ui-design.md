@@ -119,6 +119,7 @@ The page writes `pmpwrk.conf` — one file, one truth, the NZBGet way
 | `Watch.Mode` | `auto`, `manual` | `auto` — an existing installation behaves as before |
 | `Web.Password` | argon2id hash as turbine's, empty for none | no password |
 | `Web.Language` | as turbine's | the browser decides |
+| `Upload.Format` | `1`, `2` — how a single file goes up; a folder is always `2` (Spec §13) | `1` |
 
 The queue order is state, not configuration: `StateDir/queue.json` (§4).
 
@@ -265,6 +266,13 @@ rule), each with a state:
 | uploaded — its job is done, but the file is still here (no done directory, or the move failed) | no |
 | cannot be uploaded: reason (checked directly, e.g. an extension without a code; no job is created) | no |
 
+A folder at the top level is a row like a file, its size the sum of its
+files and the number of files beside it; it is added the same way and
+becomes one version 2 job (Spec §13). A folder that still holds a partial
+file is "still being written", as a file is. The job's page names the
+folder with its number of files and says how many entries the upload left
+out (links, special files, hidden names).
+
 A file whose link target leaves the source directory is not uploaded and its
 row shows the reason: nothing outside the source directory is ever read on
 the page's behalf, and posted articles cannot be taken back. The same is
@@ -291,7 +299,8 @@ in keeping with autosave.
 A finished upload's menu offers:
 
 - **`nzblnk:` link** — built with `internal/shared/nzblnk`, title the source
-  file name without its extension (US3 spec §11.1, §11.3);
+  file name without its extension (US3 spec §11.1, §11.3); a folder keeps
+  its whole name, since a version 2 token carries no extension (§13.1);
 - **Token**;
 - **Download NZB** — `GET /jobs/{id}/nzb`, written by `internal/shared/nzb`
   with password, group and poster of the job. The sender belongs to the job

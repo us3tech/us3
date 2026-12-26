@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"math"
 	"path/filepath"
 	"strings"
 	"time"
@@ -30,17 +31,27 @@ type Token struct {
 	BlockSize uint16
 	Extension string
 	Recovery  uint8
+
+	stream uint64 // blob offset 33 of a version 2 token (Spec §13.1)
 }
 
 // K is the derivation key: every field except the CRC (Spec §2.1).
 func (t Token) K() []byte { return t.Blob[0:51] }
 
-func (t Token) BlockLen() int  { return int(t.BlockSize) * 1024 }
-func (t Token) ZipSize() int64 { return int64(t.FileSize) + 284 }
+func (t Token) BlockLen() int { return int(t.BlockSize) * 1024 }
+
+// StreamSize is the length of the posted stream: the ZIP for version 1
+// (Spec §1.1), the 7z stream for version 2 (Spec §13.1).
+func (t Token) StreamSize() int64 {
+	if t.Version == 2 {
+		return int64(t.stream)
+	}
+	return int64(t.FileSize) + 284
+}
 
 func (t Token) NSeg() int64 {
 	bl := int64(t.BlockLen())
-	return (t.ZipSize() + bl - 1) / bl
+	return (t.StreamSize() + bl - 1) / bl
 }
 
 // ParseToken reads a us3 token and checks the CRC before deriving anything
@@ -75,13 +86,20 @@ func ParseToken(s string) (Token, error) {
 		Blob:      blob,
 		Version:   blob[0],
 		Seed:      blob[1:33],
-		FileSize:  binary.LittleEndian.Uint64(blob[33:41]),
 		Created:   binary.LittleEndian.Uint32(blob[41:45]),
 		BlockSize: binary.LittleEndian.Uint16(blob[45:47]),
-		Extension: string(blob[47:50]),
 		Recovery:  blob[50],
 	}
-	if t.Version != 1 {
+	switch t.Version {
+	case 1:
+		t.FileSize = binary.LittleEndian.Uint64(blob[33:41])
+		t.Extension = string(blob[47:50])
+	case 2:
+		t.stream = binary.LittleEndian.Uint64(blob[33:41])
+		if blob[47] != 0 || blob[48] != 0 || blob[49] != 0 {
+			return Token{}, errors.New(i18n.T("reserved bytes of a version 2 token are not zero"))
+		}
+	default:
 		return Token{}, errors.New(i18n.Tf("unknown version %d", t.Version))
 	}
 	if t.BlockSize < 128 || t.BlockSize > 1000 {
@@ -90,8 +108,12 @@ func ParseToken(s string) (Token, error) {
 	if t.Recovery > 100 {
 		return Token{}, errors.New(i18n.Tf("recovery %d > 100", t.Recovery))
 	}
-	if err := checkExtension(t.Extension); err != nil {
-		return Token{}, err
+	if t.Version == 1 {
+		if err := checkExtension(t.Extension); err != nil {
+			return Token{}, err
+		}
+	} else if t.stream > math.MaxInt64 {
+		return Token{}, errors.New(i18n.T("stream size out of range"))
 	}
 	return t, nil
 }
@@ -181,10 +203,25 @@ func (t Token) DerivedName() string {
 	return strings.ToLower(b32.EncodeToString(t.h([]byte("us3/name"))[:8]))
 }
 
+// FileIV is the AES IV of the k-th file with content in a version 2
+// archive (Spec §13.2).
+func (t Token) FileIV(k uint64) []byte {
+	ctx := binary.LittleEndian.AppendUint64([]byte("us3/iv"), k)
+	return t.h(ctx)[:16]
+}
+
+// HeaderIV is the AES IV of the encrypted 7z header (Spec §13.2).
+func (t Token) HeaderIV() []byte { return t.h([]byte("us3/hiv"))[:16] }
+
 // ArticleName is the file name under which the articles are posted: the
-// derived name plus ".zip". Meaningless but reproducible — and identical to
-// the name the PAR2 set refers to.
-func (t Token) ArticleName() string { return t.DerivedName() + ".zip" }
+// derived name plus ".zip" (".7z" for version 2). Meaningless but
+// reproducible — and identical to the name the PAR2 set refers to.
+func (t Token) ArticleName() string {
+	if t.Version == 2 {
+		return t.DerivedName() + ".7z"
+	}
+	return t.DerivedName() + ".zip"
+}
 
 func (t Token) String() string {
 	return "us3" + base64.RawURLEncoding.EncodeToString(t.Blob)
@@ -213,6 +250,28 @@ func New(fileSize uint64, blockSize uint16, ext string, recovery uint8) (Token, 
 	binary.LittleEndian.PutUint32(blob[41:45], uint32(time.Now().Unix()))
 	binary.LittleEndian.PutUint16(blob[45:47], blockSize)
 	copy(blob[47:50], ext)
+	blob[50] = recovery
+	binary.LittleEndian.PutUint32(blob[51:55], crc32.ChecksumIEEE(blob[0:51]))
+	return ParseToken("us3" + base64.RawURLEncoding.EncodeToString(blob))
+}
+
+// NewV2 creates a version 2 token with a fresh seed (Spec §13.1). The stream
+// size is known before the first content byte is read (Spec §13.5).
+func NewV2(streamSize uint64, blockSize uint16, recovery uint8) (Token, error) {
+	if blockSize < 128 || blockSize > 1000 {
+		return Token{}, errors.New(i18n.Tf("blockSize %d out of range 128-1000", blockSize))
+	}
+	if recovery > 100 {
+		return Token{}, errors.New(i18n.Tf("recovery %d > 100", recovery))
+	}
+	blob := make([]byte, 55)
+	blob[0] = 2
+	if _, err := rand.Read(blob[1:33]); err != nil {
+		return Token{}, fmt.Errorf("%s: %w", i18n.T("seed"), err)
+	}
+	binary.LittleEndian.PutUint64(blob[33:41], streamSize)
+	binary.LittleEndian.PutUint32(blob[41:45], uint32(time.Now().Unix()))
+	binary.LittleEndian.PutUint16(blob[45:47], blockSize)
 	blob[50] = recovery
 	binary.LittleEndian.PutUint32(blob[51:55], crc32.ChecksumIEEE(blob[0:51]))
 	return ParseToken("us3" + base64.RawURLEncoding.EncodeToString(blob))

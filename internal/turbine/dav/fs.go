@@ -4,6 +4,7 @@ package dav
 
 import (
 	"context"
+	"errors"
 	"os"
 
 	"golang.org/x/net/webdav"
@@ -35,27 +36,37 @@ func (f *FS) RemoveAll(context.Context, string) error          { return os.ErrPe
 func (f *FS) Rename(context.Context, string, string) error     { return os.ErrPermission }
 
 func (f *FS) Stat(_ context.Context, name string) (os.FileInfo, error) {
-	n, err := f.sh.Lookup(name)
+	it, err := f.sh.Resolve(name)
 	if err != nil {
 		return nil, err
 	}
-	return infoOf(f.sh.Info(n)), nil
+	return infoOf(it.Info), nil
 }
 
 func (f *FS) OpenFile(_ context.Context, name string, flag int, _ os.FileMode) (webdav.File, error) {
 	if flag&(os.O_WRONLY|os.O_RDWR|os.O_CREATE|os.O_TRUNC|os.O_APPEND) != 0 {
 		return nil, os.ErrPermission
 	}
-	n, err := f.sh.Lookup(name)
+	it, err := f.sh.Resolve(name)
 	if err != nil {
 		return nil, err
 	}
-	if n.IsDir() {
-		children := make([]os.FileInfo, len(n.Children))
-		for i, c := range n.Children {
-			children[i] = infoOf(f.sh.Info(c))
-		}
-		return &dirFile{info: infoOf(f.sh.Info(n)), children: children}, nil
+	if it.Info.Dir {
+		return &dirFile{fs: f, item: it, info: infoOf(it.Info)}, nil
 	}
-	return &entryFile{fs: f, tok: n.Entry.Link.Token, info: infoOf(f.sh.Info(n))}, nil
+	return &entryFile{fs: f, item: it, name: name, info: infoOf(it.Info)}, nil
+}
+
+// reachable is nil unless name lies in an archive whose directory cannot be
+// fetched; list also looks into a folder. A missing path is nil as well:
+// x/net/webdav answers it with 404 itself.
+func (f *FS) reachable(name string, list bool) error {
+	it, err := f.sh.Resolve(name)
+	if err == nil && list && it.Info.Dir {
+		_, err = f.sh.Children(it)
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
 }

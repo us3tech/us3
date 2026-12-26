@@ -3,12 +3,15 @@ package web
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/us3tech/us3/internal/shared/i18n"
 	"github.com/us3tech/us3/internal/shared/webui"
+	"github.com/us3tech/us3/internal/turbine/pool"
 	"github.com/us3tech/us3/internal/turbine/status"
 )
 
@@ -16,26 +19,59 @@ type statusView struct {
 	Tiles    tilesView
 	Notices  []noticeView
 	Standing []noticeView
+	Calm     bool   // no warning stands; the headline says so
 	DAV      string // the address to copy, as the browser reached us
 	Mount    string
 	Log      bool
 }
 
 type tilesView struct {
-	Rate      string // MB/s of the last second
-	RateBytes int64
-	Busy      int
-	Size      int
-	BusyPct   int
-	Total     string // GB since the start
-	Curve     webui.CurveView
+	Rate       string // MB/s of the last second
+	RateBytes  int64
+	Peak, Mean string // MB/s of the last minute
+	Bars       []int  // per sample, percent of webui.CurveScale
+	Busy       int
+	Size       int
+	BusyPct    int
+	Segments   []bool // one per connection, nil above maxSegments
+	Total      string // GB since the start
+}
+
+// Above this many connections the segments get too thin to tell apart;
+// the meter shows one bar instead (docs/web-design.md §5.3).
+const maxSegments = 16
+
+// Older and Now split the bars for the page: the newest one is drawn in
+// full accent colour.
+func (v tilesView) Older() []int {
+	if len(v.Bars) == 0 {
+		return nil
+	}
+	return v.Bars[:len(v.Bars)-1]
+}
+
+func (v tilesView) Now() int {
+	if len(v.Bars) == 0 {
+		return 0
+	}
+	return v.Bars[len(v.Bars)-1]
+}
+
+// Heights is the bars for the script, comma-separated.
+func (v tilesView) Heights() string {
+	s := make([]string, len(v.Bars))
+	for i, h := range v.Bars {
+		s[i] = strconv.Itoa(h)
+	}
+	return strings.Join(s, ",")
 }
 
 type noticeView struct {
 	Time string
 	Text string
+	Kind string // "gap", "giveup", "server" or "mount"
+	Tag  string
 	Key  string // standing notices: "news" or "mount"
-	Warn bool
 }
 
 // crlf turns every line ending an SSE fragment might contain into a plain
@@ -44,16 +80,36 @@ type noticeView struct {
 var crlf = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
 func (s *Server) tiles(lang string) tilesView {
-	tp := s.st.Throughput()
-	st := s.conns.Stats()
+	return newTiles(lang, s.st.Throughput(), s.conns.Stats(), s.st.Total())
+}
+
+func newTiles(lang string, tp []int64, st pool.Stats, total int64) tilesView {
 	v := tilesView{
-		RateBytes: tp[len(tp)-1], Busy: st.Busy, Size: st.Size,
-		Total: decimal(lang, float64(s.st.Total())/1e9, 2),
-		Curve: webui.Curve(tp, 0),
+		Busy: st.Busy, Size: st.Size,
+		Total: decimal(lang, float64(total)/1e9, 2),
+	}
+	if len(tp) > 0 {
+		v.RateBytes = tp[len(tp)-1]
 	}
 	v.Rate = decimal(lang, float64(v.RateBytes)/1e6, 1)
+	scale := webui.CurveScale(tp)
+	var peak, sum int64
+	v.Bars = make([]int, len(tp))
+	for i, b := range tp {
+		v.Bars[i] = int(math.Round(float64(b) / scale * 100))
+		peak = max(peak, b)
+		sum += b
+	}
+	v.Peak = decimal(lang, float64(peak)/1e6, 1)
+	v.Mean = decimal(lang, float64(sum)/float64(max(len(tp), 1))/1e6, 1)
 	if st.Size > 0 {
 		v.BusyPct = st.Busy * 100 / st.Size
+	}
+	if st.Size > 0 && st.Size <= maxSegments {
+		v.Segments = make([]bool, st.Size)
+		for i := range min(st.Busy, st.Size) {
+			v.Segments[i] = true
+		}
 	}
 	return v
 }
@@ -83,16 +139,40 @@ func (s *Server) noticeText(p *page, n status.Notice) string {
 	return ""
 }
 
+// noticeKind is the kind a notice's card carries and the tag it shows
+// (docs/web-design.md §5.3).
+func noticeKind(lang string, k status.Kind) (kind, tag string) {
+	switch k {
+	case status.Gap:
+		return "gap", i18n.TIn(lang, "Gap")
+	case status.GiveUp:
+		return "giveup", i18n.TIn(lang, "Incomplete")
+	case status.NewsServer:
+		return "server", i18n.TIn(lang, "Server")
+	case status.Mount:
+		return "mount", i18n.TIn(lang, "Folder")
+	}
+	return "", ""
+}
+
 func (s *Server) notices(p *page) (ring, standing []noticeView) {
+	view := func(n status.Notice) noticeView {
+		v := noticeView{Text: s.noticeText(p, n)}
+		v.Kind, v.Tag = noticeKind(p.Lang, n.Kind)
+		return v
+	}
 	for _, n := range s.st.Notices() {
-		ring = append(ring, noticeView{Time: n.At.Format("15:04:05"), Text: s.noticeText(p, n), Warn: n.Kind == status.GiveUp})
+		v := view(n)
+		v.Time = n.At.Format("15:04:05")
+		ring = append(ring, v)
 	}
 	for _, n := range s.st.Standing() {
-		key := "news"
+		v := view(n)
+		v.Key = "news"
 		if n.Kind == status.Mount {
-			key = "mount"
+			v.Key = "mount"
 		}
-		standing = append(standing, noticeView{Text: s.noticeText(p, n), Key: key, Warn: true})
+		standing = append(standing, v)
 	}
 	return ring, standing
 }
@@ -101,6 +181,7 @@ func (s *Server) statusPage(w http.ResponseWriter, r *http.Request) {
 	p := s.newPage(r, "status")
 	v := statusView{Tiles: s.tiles(p.Lang), DAV: "http://" + r.Host + "/dav/"}
 	v.Notices, v.Standing = s.notices(p)
+	v.Calm = len(v.Standing) == 0
 	v.Log = s.o.LogPath != ""
 	// A mount that failed keeps its mountStop until the next remount; its
 	// standing notice is what tells (final review finding 4).
@@ -153,7 +234,7 @@ func (s *Server) statusEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	sendNotices := func() bool {
 		ring, standing := s.notices(p)
-		return send("notices", "notices", statusView{Notices: ring, Standing: standing})
+		return send("notices", "notices", statusView{Notices: ring, Standing: standing, Calm: len(standing) == 0})
 	}
 
 	tick := time.NewTicker(time.Second)

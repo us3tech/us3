@@ -185,3 +185,33 @@ func TestOpenDoesNotShowTheLinkWhenForwardingFails(t *testing.T) {
 		t.Errorf("password shown: notes %q, stderr %q", d.notes, stderr.String())
 	}
 }
+
+// Spec §13.8: a version 2 link is a folder named by its title, with no
+// extension appended.
+func TestOpenAV2LinkAddsAFolderEntry(t *testing.T) {
+	lib, prev := paths(t)
+	tok, err := token.NewV2(1_000_000, 128, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := library.Link{Title: "Mountain Hike (2026)", Token: tok}.String()
+	d := &fakeDesktop{}
+	var stderr bytes.Buffer
+	if code := openLink(link, lib, prev, d, &stderr); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	data, err := os.ReadFile(lib)
+	if err != nil || strings.TrimSpace(string(data)) != link {
+		t.Fatalf("library %q, %v", data, err)
+	}
+	root, problems := library.Build(bytes.NewReader(data))
+	if len(problems) != 0 || len(root.Children) != 1 {
+		t.Fatalf("library holds %d entries, problems %v", len(root.Children), problems)
+	}
+	if n := root.Children[0]; n.Name != "Mountain Hike (2026)" || n.Entry == nil || n.Entry.Link.Token.Version != 2 {
+		t.Errorf("entry %q, want the folder under its title", n.Name)
+	}
+	if len(d.notes) != 1 || !strings.Contains(d.notes[0], "Mountain Hike (2026)") || strings.Contains(d.notes[0]+stderr.String(), tok.String()) {
+		t.Errorf("notes %q", d.notes)
+	}
+}

@@ -140,7 +140,7 @@ func shoot(t *testing.T, hash string) map[string][]byte {
 	keep("misdirected.txt", call(t, h, "GET", "/", nil, "Accept-Language", "en", "Host", "rebind.example.com"))
 	keep("static.html", call(t, h, "GET", "/static/", nil))
 	keep("static-fonts.html", call(t, h, "GET", "/static/fonts/", nil))
-	for _, p := range []string{"turbine.css", "turbine.js", "icon.svg", "fonts/Geist-Variable.woff2", "fonts/OFL.txt", "icons-LICENSE.txt", "ui.css", "ui.js"} {
+	for _, p := range []string{"turbine.css", "turbine.js", "icon.svg", "fonts/Manrope-Variable.woff2", "fonts/OFL.txt", "icons-LICENSE.txt", "ui.css", "ui.js"} {
 		// Status only: the content type of a static file comes from the
 		// system's MIME table on Unix and differs between machines.
 		resp := call(t, h, "GET", "/static/"+p, nil)

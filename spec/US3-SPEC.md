@@ -2,6 +2,10 @@
 
 **Version 1 — Entwurf, Stand 2026-09-06** (Revision 2: Abschnitt 7 neu gefasst)
 
+**Version 2 — Stand 2026-12-12:** Abschnitt 13 (ein Ordner als 7z-Strom); das
+Schreiben ist in pmpwrk umgesetzt, das Lesen in turbine. Abschnitt 13.11 ist
+noch Entwurf.
+
 US3 definiert ein Format, um eine einzelne Mediendatei als AES-256-verschlüsselten,
 7-Zip-kompatiblen ZIP-Strom im Usenet abzulegen, sodass sie
 
@@ -780,6 +784,9 @@ Reparatur (Abschnitt 6) getragen.
 einer Medienverwaltung als Download-Client ausgibt —, ist nicht Gegenstand
 dieser Spezifikation. Gemessen in `docs/spike-legacy-intake.md`.
 
+Dieser Abschnitt beschreibt die Übernahme als Version 1. Eine
+Implementierung, die Version 2 schreibt, übernimmt nach Abschnitt 13.11.
+
 ### 12.1 Annahme
 
 Das Passwort eines Archivs steht im NZB als `<meta type="password">` im
@@ -921,3 +928,415 @@ Scheitert die Übernahme, nachdem bereits gepostet wurde, bleiben die
 geposteten Artikel stehen; sie lassen sich nicht zurückholen. Ohne Token
 sind sie unauffindbarer Ciphertext. Der Poster SOLLTE das Token verwerfen
 und DARF es NICHT als fertigen Upload führen.
+
+---
+
+## 13. Version 2: ein Ordner als 7z-Strom
+
+**Stand 2026-12-12.** Das Schreiben ist in pmpwrk umgesetzt, das Lesen in
+turbine; Abschnitt 13.11 ist noch Entwurf. Die Abschnitte 1 bis 12
+beschreiben Version 1 und gelten für sie unverändert. Gemessen in
+`docs/spike-7z.md`.
+
+Version 1 legt genau eine Datei ab, und ihr Name im ZIP ist Klartext.
+Version 2 legt **einen Ordner** ab — einen Film mit Untertiteln und NFO,
+eine Staffel, ein Hörbuch aus Hunderten Dateien — und verschlüsselt auch
+die Namen. Der Container ist ein **7z-Archiv**: Methode Copy mit 7zAES,
+ein Folder je Datei, verschlüsselter Header. Eine einzelne Datei ist in
+Version 2 ein Ordner mit einem Eintrag; ein ZIP gibt es in Version 2
+nicht.
+
+Die Versionen stehen nebeneinander: Wer Version 1 unterstützt, liest den
+ZIP-Strom aus Abschnitt 4, wer Version 2 unterstützt, den 7z-Strom dieses
+Abschnitts. Das Versions-Byte im Token entscheidet.
+
+Was hier nicht genannt ist, gilt wie in Version 1: Schlüsselableitung
+über `K` (Abschnitt 2.1), Message-IDs (3), Chunking und Posting (5),
+Generationen (6), PAR2 (7), NZBLNK (11).
+
+### 13.1 Token
+
+Das Blob behält Länge und Aufbau aus Abschnitt 1.1. Drei Felder ändern
+sich:
+
+| Offset | Länge | Feld        | In Version 2 |
+|-------:|------:|-------------|--------------|
+| 0      | 1     | version     | `2` |
+| 33     | 8     | stream size | uint64 LE: Länge des 7z-Stroms in Bytes (`streamSize`, 13.5) — nicht mehr die Größe einer Datei |
+| 47     | 3     | reserved    | drei Null-Bytes; ein Reader MUSS jedes andere Token ablehnen |
+
+Die Größe steht vor dem ersten gelesenen Inhaltsbyte fest (13.5), das
+Token also wie in Version 1 schon vor dem Upload.
+
+Das Token beschreibt den Inhalt nicht mehr: Wie viele Dateien der Ordner
+hat und wie sie heißen, steht allein im verschlüsselten Header des
+Archivs. Eine Endung gibt es im Token nicht; der MIME-Type einer Datei
+folgt aus ihrem Namen im Archiv.
+
+### 13.2 Ableitungen
+
+Zusätzlich zur Tabelle in Abschnitt 2.2, mit demselben `H`:
+
+| Zweck               | Kontext (ASCII, exakte Bytes) | Ergebnis |
+|---------------------|-------------------------------|----------|
+| 7zAES-Salt          | `us3/salt`                    | erste 16 Bytes |
+| IV der Datei `k`    | `us3/iv` ‖ LE64(k)            | erste 16 Bytes |
+| IV des Headers      | `us3/hiv`                     | erste 16 Bytes |
+
+`k` zählt die Dateien **mit Inhalt** in der Reihenfolge des Archivs
+(13.3), ab 0. Passwort, Message-IDs und Artikelname werden wie in
+Version 1 abgeleitet; da `K` die Version enthält, sind alle Werte von
+denen eines v1-Tokens mit gleichem Seed verschieden.
+
+Der AES-Schlüssel folgt der 7zAES-Vorschrift mit `2^19` Runden:
+
+```
+key = SHA-256( für c = 0 … 2^19 − 1 aneinandergehängt:
+               salt ‖ UTF-16LE(password) ‖ LE64(c) )
+```
+
+Ein Schlüssel gilt für das ganze Archiv. Der Reader berechnet ihn ohne
+Netzwerkzugriff. Die Rundenzahl ist der Standard von 7-Zip; bei 256 Bit
+Entropie im Passwort trägt sie nichts zur Sicherheit bei und kostet
+einmal je Archiv einen Sekundenbruchteil.
+
+### 13.3 Einträge
+
+Ein Eintrag ist eine **reguläre Datei** oder ein **leeres Verzeichnis**.
+Nichtleere Verzeichnisse bekommen keinen eigenen Eintrag; sie ergeben
+sich aus den Pfaden. Symbolische Links und Sonderdateien nimmt ein
+Writer nicht auf und meldet das. Er DARF außerdem versteckte Namen (die
+mit einem Punkt beginnen) auslassen und SOLLTE melden, was er ausgelassen
+hat: Solche Namen sind Überbleibsel von Dateimanagern und
+Kopierwerkzeugen. Einen Ordner, der noch eine unfertige Datei enthält,
+SOLLTE ein Writer nicht hochladen.
+
+- **Pfad:** relativ zum hochgeladenen Ordner, der selbst nicht Teil des
+  Pfads ist; Ebenen durch `/` getrennt, Unicode in Normalform NFC. Keine
+  leere Ebene, kein `.` oder `..`, kein führendes `/`, kein `\`, kein
+  Steuerzeichen (U+0000 bis U+001F, U+007F bis U+009F); keine Ebene ist
+  länger als 255 Bytes in UTF-8. Dateisysteme und WebDAV-Clients nehmen
+  solche Namen nicht an, der Ordner ließe sich weder einhängen noch
+  entpacken. Ein Writer MUSS einen Ordner ablehnen, in dem zwei Einträge nach
+  der Normalisierung denselben Pfad haben, und SOLLTE einen ablehnen, in
+  dem sich zwei Einträge, oder ein Eintrag und eine Ebene eines anderen
+  Pfads, nur in Groß- und Kleinschreibung unterscheiden. Ein Reader MUSS
+  ein Archiv ablehnen, das gegen die Pfadregeln dieses Punkts verstößt,
+  zwei Einträge mit demselben Pfad hat oder nicht der Reihenfolge des
+  nächsten Punkts folgt, bevor ein Pfad in einen Dateinamen eingeht; die
+  Regel zur Groß- und Kleinschreibung bindet ihn nicht.
+- **Reihenfolge:** aufsteigend nach Größe, bei gleicher Größe nach den
+  UTF-8-Bytes des Pfads; ein leeres Verzeichnis zählt mit Größe 0. Kleine
+  Dateien — Untertitel, NFO — liegen damit vorn und kommen mit dem ersten
+  Artikel.
+- **Mindestens eine** Datei mit Inhalt. Höchstens 65.535 Einträge. Der
+  Header (13.4) ist höchstens 64 MiB lang (`hLen ≤ 67.108.864`); ein
+  Writer MUSS einen Ordner ablehnen, dessen Header länger würde.
+- **Keine Zeitstempel, keine Attribute.** Die Änderungszeit einer Datei
+  kann sich ändern, ohne dass ihr Inhalt es tut; stünde sie im Archiv,
+  ließe sich ein Segment danach nicht mehr bytegleich nachposten
+  (Abschnitt 9.1, Regel 2). Entpackte Dateien tragen den Zeitpunkt des
+  Entpackens.
+
+Eine einzelne Datei wird als Ordner mit diesem einen Eintrag abgelegt;
+ihr Pfad ist ihr Dateiname.
+
+### 13.4 Aufbau des Stroms
+
+```
+[Start-Header]                        32 Bytes, Klartext
+[Datei 0:  AES-256-CBC]               pad16(size_0) Bytes
+[Datei 1:  AES-256-CBC]               pad16(size_1) Bytes
+ …
+[Header:   AES-256-CBC]               pad16(hLen) Bytes
+[Zeiger]                              ptrLen Bytes, Klartext
+```
+
+`pad16(x)` rundet auf das nächste Vielfache von 16 auf. Jede Datei und
+der Header werden mit Null-Bytes auf 16 aufgefüllt und mit dem
+Archivschlüssel und ihrem eigenen IV (13.2) in AES-256-CBC verschlüsselt.
+Leere Dateien und Verzeichnisse belegen keine Bytes im Strom.
+
+Der Start-Header ist 32 Bytes lang und jeder Abschnitt danach ein
+Vielfaches von 16: Wie in Version 1 fallen Artikel- und AES-Blockgrenzen
+zusammen (Abschnitt 1.2, block size).
+
+**Zahlen** (`N(v)`) sind nach 7z kodiert und MÜSSEN die kürzeste Form
+haben: Für das kleinste `e` von 0 bis 7 mit `v < 2^(7·(e+1))` ist das
+erste Byte `((0xFF << (8−e)) & 0xFF) | (v >> 8e)`, gefolgt von den
+unteren `e` Bytes von `v` in Little Endian; größere Werte sind `0xFF`
+und acht Bytes. Ein Wert unter 128 ist also ein Byte.
+
+**Start-Header:**
+
+```
+37 7A BC AF 27 1C        Signatur
+00 04                    Formatversion
+CRC-32 (LE)              über die folgenden 20 Bytes
+LE64(dataLen + pad16(hLen))   Abstand des Zeigers von Byte 32
+LE64(ptrLen)
+CRC-32 (LE)              über den Zeiger
+```
+
+**Folder** — 41 Bytes, ein Coder 7zAES mit 16 Bytes Salt und 16 Bytes IV:
+
+```
+folder(iv) = 01 24 06 F1 07 01 22 D3 FF ‖ salt ‖ iv
+```
+
+**Header** (vor der Verschlüsselung), mit `n` Dateien mit Inhalt und `m`
+Einträgen:
+
+```
+01                                     Header
+04                                     Streams
+  06  N(0)  N(n)                       Pack-Info
+  09  n × N(pad16(size_k))
+  00
+  07  0B  N(n)  00                     Folder
+      n × folder(IV_k)
+  0C  n × N(size_k)                    entpackte Größen
+  0A  01  n × CRC-32(Datei k) (LE)     Prüfsummen über den Klartext
+  00
+  08  00                               SubStreamsInfo, leer
+  00
+05  N(m)                               Einträge
+  0E  N(len)  Bitvektor                Einträge ohne Strom      ┐ nur wenn es
+  0F  N(len)  Bitvektor                davon: leere Dateien     ┘ solche gibt
+  11  N(len)  00  Namen                UTF-16LE, je mit 00 00 beendet
+  00
+00
+```
+
+Bitvektoren laufen vom höchstwertigen Bit an und sind auf ganze Bytes
+mit Nullen aufgefüllt. Der Vektor unter `0E` hat ein Bit je Eintrag, der
+unter `0F` eines je Eintrag ohne Strom; dort steht 1 für eine leere
+Datei, 0 für ein Verzeichnis. `len` ist die Länge der folgenden Daten in
+Bytes, bei den Namen einschließlich des Bytes `00` davor.
+
+**Zeiger** (in 7z: der *Encoded Header*):
+
+```
+17
+06  N(dataLen)  01
+09  N(pad16(hLen))
+00
+07  0B  01  00  folder(IV_header)
+0C  N(hLen)
+00
+00
+```
+
+Verbindliche Regeln:
+
+- Der Strom enthält nichts außer dem hier Genannten: keine Zeitstempel,
+  keine Attribute, keine Archiveigenschaften, keine Füllfelder, keine
+  Kompression, kein Folder mit mehr als einer Datei.
+- **Der Zeiger DARF KEINE Prüfsumme über den Header tragen.** Der Header
+  enthält die CRCs der Dateien; eine Prüfsumme darüber machte den Zeiger
+  und über dessen CRC den Start-Header vom Inhalt abhängig, und Segment 0
+  ließe sich erst nach dem letzten Byte der Quelle schreiben. 7-Zip
+  öffnet ein Archiv ohne sie.
+- Ein Writer MUSS abbrechen, wenn eine Datei beim Lesen eine andere Länge
+  hat als bei der Bestandsaufnahme. Das Layout steht dann schon fest und
+  ist teilweise gepostet.
+- Die leere SubStreamsInfo (`08 00`) ist Pflicht: Ohne sie prüft 7-Zip
+  die CRCs der Dateien nicht, und eine beschädigte oder falsch
+  entschlüsselte Datei würde ohne Fehler entpackt (gemessen mit `7zz`).
+
+### 13.5 Größenformel
+
+```
+dataLen    = Σ pad16(size_k)                    über alle Dateien mit Inhalt
+hLen       = Länge des Headers nach 13.4
+ptrLen     = 53 + |N(dataLen)| + |N(pad16(hLen))| + |N(hLen)|
+streamSize = 32 + dataLen + pad16(hLen) + ptrLen
+nSeg       = ⌈ streamSize / blockLen ⌉
+fileOff(k) = 32 + Σ pad16(size_j)  für j < k    # Strom-Offset der Datei k
+```
+
+`|N(v)|` ist die Länge der Kodierung von `v`. Alle Größen hängen nur von
+Pfaden und Dateigrößen ab. **Start-Header und Zeiger stehen damit fest,
+bevor die erste Datei geöffnet wird**; vom Inhalt hängen allein die
+Chiffrate und die CRCs im Header ab, und die liegen hinter den Daten.
+Der Durchlauf aus Version 1 bleibt: jede Datei wird einmal gelesen,
+jeder Artikel einmal gepostet, PAR2 rechnet nebenher.
+
+### 13.6 Posting, PAR2, NZB
+
+- Der Dateiname im yEnc-Kopf, im PAR2-Set und im Legacy-Export ist der
+  abgeleitete Artikelname plus **`.7z`**.
+- PAR2 läuft über den 7z-Strom der Länge `streamSize`; Abschnitt 7 gilt
+  mit `streamSize` an der Stelle von `zipSize`. Die File-ID braucht die
+  ersten 16.384 Bytes des Stroms (7.3) — Start-Header und der Anfang der
+  Daten, so früh bekannt wie in Version 1.
+- Ein NZB nennt die Datei `<name>.7z` und DARF das Passwort als
+  `<meta type="password">` tragen. Ein klassischer Downloader prüft,
+  repariert und entpackt damit ohne Zutun (gemessen mit SABnzbd und NZBGet).
+
+### 13.7 Verzeichnissegmente in zwei Generationen
+
+**Verzeichnissegmente** sind Segment 0 und jedes Segment, das Bytes des
+Headers oder des Zeigers trägt — also alle Segmente ab
+`(32 + dataLen) div blockLen`. Ohne sie lässt sich der Ordner nicht
+öffnen (13.9).
+
+- Ein Writer MUSS jedes Verzeichnissegment beim Erst-Upload **zweimal**
+  posten: unter `gen = 0` und unter `gen = 1`, mit bytegleichem Inhalt.
+  Alle übrigen Segmente und der PAR2-Strom beginnen wie in Abschnitt 6
+  allein mit `gen = 0`.
+- Für den Reader ändert sich nichts: Die Generationssuche aus Abschnitt 6
+  findet die zweite Kopie, wenn die erste fehlt.
+- Eine Bestandsprüfung SOLLTE bei Verzeichnissegmenten beide Kopien
+  prüfen und eine verlorene unter der nächsten freien Generation
+  ersetzen. Für ein Verzeichnissegment liegt die nächste freie Generation
+  nie unter 2: `gen = 0` und `gen = 1` hat der Erst-Upload belegt, und ein
+  Peer kann den Artikel noch halten, auch wenn der geprüfte Server ihn
+  nicht mehr kennt (Abschnitt 6). Solange eine Kopie lesbar ist, genügt
+  dafür deren Inhalt — weder die Quelle noch PAR2 werden gebraucht.
+- Ein NZB nennt weiterhin nur `gen = 0`. Ein klassischer Downloader lädt
+  ohnehin alles und repariert über PAR2.
+
+### 13.8 Reader
+
+1. Token parsen, CRC und Version prüfen, `K` bilden; Passwort, Salt und
+   Schlüssel lokal berechnen. `nSeg` aus `streamSize`.
+2. **Segment 0 und das letzte Segment** holen, parallel. Start-Header
+   prüfen: Signatur, CRC, und `32 + Abstand + ptrLen = streamSize`.
+3. Zeiger lesen, CRC prüfen. Er MUSS genau die Gestalt aus 13.4 haben
+   und Salt, Rundenzahl und Header-IV aus 13.2 nennen; sonst ist das
+   Archiv nicht das, was das Token beschreibt, und wird abgelehnt. Nennt
+   er einen Header von mehr als 64 MiB (13.3), MUSS der Reader ihn
+   ablehnen, bevor er den Header holt.
+4. Header holen — er liegt unmittelbar vor dem Zeiger, bei vielen
+   Einträgen über mehr als ein Segment —, entschlüsseln und lesen. Der
+   Reader MUSS ihn als nicht vertrauenswürdige Eingabe behandeln: jede
+   Länge gegen `hLen` prüfen, die Gestalt aus 13.4 verlangen, die Pfade
+   nach 13.3 prüfen — auch, dass die Einträge in der Reihenfolge aus 13.3
+   stehen und kein Eintrag zugleich eine Ebene eines anderen Pfads ist —,
+   und verlangen, dass `Σ pad16(size_k) = dataLen`.
+   Ein falsches Passwort zeigt sich erst hier; 7z kennt keinen Prüfwert.
+5. Das Verzeichnis ist damit vollständig; `fileOff(k)` folgt aus 13.5.
+   Ein Reader SOLLTE es je Token aufbewahren — ein Token legt es für
+   immer fest. Wo es aufbewahrt wird, ist der Implementierung
+   überlassen; die Referenzimplementierung hält es im Speicher, nicht auf
+   der Platte.
+6. Range-Request `[a, b]` auf die Datei `k`:
+
+   ```
+   b0  = a div 16
+   c0  = fileOff(k) + 16·b0              # erster benötigter Chiffreblock
+   iv  = b0 = 0 ?  IV_k  :  Strom[c0 − 16, c0)
+   ```
+
+   Strom-Bytes `[c0, fileOff(k) + 16·(b div 16 + 1))` holen, mit `iv` in
+   CBC entschlüsseln, auf `[a, b]` zuschneiden. Der Vorgängerblock kostet
+   nur dann einen weiteren Artikel, wenn `c0` auf einer Segmentgrenze
+   liegt.
+7. Read-Ahead und Cache wie in Abschnitt 8, Punkt 6.
+8. Legacy-Export wie Abschnitt 8, Punkt 7, als `<name>.7z`.
+
+Ein Reader bietet ein v2-Token als **Verzeichnis** an, auch wenn es nur
+einen Eintrag hat. Bei NZBLNK (Abschnitt 11) ist `t` der Name dieses
+Verzeichnisses; eine Endung wird nicht angehängt, und Regel 4 aus
+Abschnitt 9.1 entfällt zugunsten des Felds `reserved` (13.1).
+
+### 13.9 Fehlstellen
+
+Abschnitt 8.1 gilt für die Daten der Dateien mit einer Abweichung: CBC
+verschleppt einen Fehler um einen Block. Füllt ein Reader ein verlorenes
+Segment mit Nullen, sind zusätzlich die ersten 16 Bytes des folgenden
+Segments unbrauchbar.
+
+Für Start-Header, Header und Zeiger gibt es kein Füllen. Ein Segment,
+das auch nur ein Byte davon trägt, wird als Ganzes nicht gefüllt, die
+Dateidaten darin eingeschlossen. Start-Header und Zeiger sind aus dem
+Verzeichnis ableitbar, der Header nicht: Er trägt Namen und Prüfsummen. Fehlt ein Verzeichnissegment in allen
+Generationen, lässt sich der Ordner nicht öffnen, bis es repariert ist.
+
+### 13.10 Bewusste Abwägungen
+
+- **Das Verzeichnis liegt doppelt, der Rest nicht** (13.7). Ein
+  verlorener Datenartikel ist ein Loch im Film; ein verlorenes
+  Verzeichnissegment wäre ein Ordner, der sich nicht öffnen lässt. PAR2
+  hilft einem streamenden Reader dort nicht, weil die Reparatur den
+  ganzen Strom verlangt (7.5). Die zweite Kopie nutzt die Generationen,
+  die es ohnehin gibt, und kostet zwei bis wenige Artikel. Sie schützt
+  vor dem Verlust einzelner Artikel, nicht vor einem Ausfall, der beide
+  Kopien trifft — beide werden zur selben Zeit beim selben Anbieter
+  gepostet. Für diese Segmente bleibt eine Generation weniger bis
+  `MAX_GEN`.
+- **Die Reihenfolge folgt der Größe, nicht dem Namen** (13.3). Kapitel
+  eines Hörbuchs oder Folgen einer Staffel liegen dadurch nicht
+  hintereinander im Strom, und ein Read-Ahead über das Dateiende hinaus
+  trifft nicht die nächste Folge. Eine zweistufige Regel — kleine Dateien
+  vorn, der Rest nach Pfad — hätte das behoben und wurde der Einfachheit
+  halber verworfen.
+- **Zwei Artikel vor dem ersten Byte.** Version 1 liefert aus dem Token
+  allein; Version 2 braucht das Verzeichnis. Das ist der Preis dafür,
+  dass das Token gleich lang bleibt und der Ordner beliebig viele
+  Einträge haben kann.
+- **Kein Prüfwert für das Passwort und keine Prüfsumme über den Header**
+  (13.4). Ein beschädigter oder fremder Header fällt erst beim Lesen
+  auf, deshalb die Prüfungen in 13.8, Punkt 4.
+- **Klartext-Fingerabdruck:** Segment 0 beginnt mit der 7z-Signatur, das
+  letzte Segment endet mit dem Zeiger, der Salt und Header-IV nennt.
+  Beide Werte sind je Upload einmalig und verknüpfen keine zwei Artikel.
+  Namen, Größen und Zahl der Dateien sind nicht sichtbar; sichtbar ist
+  allein die Gesamtgröße.
+- **Ein Seed = ein Upload** (Abschnitt 9.1, Regel 1) gilt unverändert.
+  Unter gleichem Schlüssel und IV verriete CBC gemeinsame Anfänge zweier
+  Klartexte.
+
+### 13.11 Übernahme klassischer Uploads (Entwurf)
+
+**Entwurf.** Dieser Abschnitt ist noch nicht umgesetzt.
+
+Eine Übernahme nach Abschnitt 12 erzeugt **Version 2** und nimmt **alle**
+Dateien des Archivs mit, nicht nur die größte. Abschnitt 12 gilt mit
+diesen Abweichungen:
+
+**Annahme (zu 12.1).** Die Einträge des Ordners sind die Dateien und
+leeren Verzeichnisse des Archivs, mit ihren Pfaden aus den Dateiköpfen.
+Die Pfade unterliegen 13.3; ein Poster normalisiert sie und MUSS ein
+Archiv zurückweisen, dessen Pfade danach eine Regel verletzen. Die
+Bedingungen aus 12.1 gelten für **jede** Datei: Ist eine komprimiert,
+ist das Archiv solid oder fehlt einer Datei die ungepackte Größe, MUSS
+der Poster das Archiv zurückweisen. Dateien stillschweigend auszulassen
+ergäbe einen Ordner, der vollständig aussieht und es nicht ist. Bei
+einem Upload ohne Archiv sind die Dateien des NZB selbst die Einträge,
+ohne die PAR2-Dateien.
+
+**Alle Köpfe vor dem Token.** `streamSize` hängt von den Pfaden und
+Größen aller Einträge ab (13.5). Der Poster MUSS deshalb vor der Annahme
+die Köpfe **aller** Dateien lesen, nicht nur den ersten. In RAR steht
+jeder Dateikopf vor den Daten seiner Datei; der Poster folgt ihnen von
+Kopf zu Kopf und holt dafür je Datei etwa einen Artikel. Er DARF
+stattdessen einen Quick-Open-Record am Ende des Archivs lesen, wenn es
+einen hat. Erst danach stehen Token und Layout fest; beide bleiben für
+alle Durchläufe der Übernahme dieselben.
+
+**Zuordnung der Offsets (zu 12.2).** Jede Datei ist ein eigener
+zusammenhängender Bereich des gepackten Stroms und, bei verschlüsselten
+Archiven, ein eigener CBC-Strom mit dem IV aus ihrem Kopf. 12.2 gilt je
+Datei.
+
+**Reihenfolge des Durchlaufs (zu 12.4).** Der 7z-Strom ordnet die
+Dateien nach 13.3, das Archiv ordnet sie anders. Der Poster liest die
+Dateien deshalb in der Reihenfolge des 7z-Stroms und springt dafür im
+Archiv; innerhalb einer Datei liest er fortlaufend. Weiterhin wird jedes
+Byte einer Datei einmal geladen und einmal gepostet.
+
+**Reparatursummen (zu 12.4 und 12.5).** Die Summen `A_r` sind von der
+Lesereihenfolge unabhängig. Sie umfassen aber die ganzen Slices des
+fremden Satzes, also auch Bytes, die zu keiner Datei gehören — Köpfe und
+RAR-eigene Recovery-Records. Bei bekannten Lücken lädt der Poster diese
+Bytes zusätzlich. Der Upload hält am ersten Byte des **7z-Stroms** an,
+das in einer Lücke liegt; der Download bildet die Summen über den Rest
+des Archivs zu Ende, und der Upload setzt an der Haltestelle fort. Über
+die Lücke hinweg weiterzuposten ist auch hier nicht möglich: Die CRC der
+Datei und ihr CBC-Strom brauchen jedes Byte in Reihenfolge, der PAR2-Satz
+des neuen Uploads jedes Byte.
+
+Das Ergebnis ist ein gewöhnlicher v2-Upload, mit den Verzeichnissegmenten
+in zwei Generationen (13.7).

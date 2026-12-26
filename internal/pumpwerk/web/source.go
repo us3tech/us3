@@ -50,9 +50,21 @@ func fileState(lang string, f daemon.SourceFile) string {
 	return i18n.TIn(lang, "Uploaded")
 }
 
-// fileNotice is the sentence at a file's row: an add that was refused, or
-// a Retry posted from this page (whose kinds are the jobs page's).
-func fileNotice(lang, kind string) string {
+// fileNotice is the sentence at a file's or folder's row: an add that was
+// refused, or a Retry posted from this page (whose kinds are the jobs page's).
+func fileNotice(lang, kind string, folder bool) string {
+	if folder {
+		switch kind {
+		case "taken":
+			return i18n.TIn(lang, "This folder already has a job.")
+		case "retry":
+			return i18n.TIn(lang, "This folder comes back through Retry.")
+		case "growing":
+			return i18n.TIn(lang, "This folder is still being written.")
+		case "refused":
+			return i18n.TIn(lang, "This folder cannot be uploaded.")
+		}
+	}
 	switch kind {
 	case "taken":
 		return i18n.TIn(lang, "This file already has a job.")
@@ -68,13 +80,15 @@ func fileNotice(lang, kind string) string {
 	return jobNotice(lang, kind)
 }
 
-func (s *Server) source(lang, noticeFile, notice string) sourceView {
+// source is the page's data; the row of noticeFile gets the notice of
+// noticeKind.
+func (s *Server) source(lang, noticeFile, noticeKind string) sourceView {
 	cfg := s.d.Config()
 	_, locked := cfg.Locked("Watch.Mode")
 	v := sourceView{Dir: cfg.InDir, Manual: cfg.Watch.Mode == config.ModeManual, Locked: locked,
 		Settle: cfg.Watch.SettleSeconds, DoneDir: cfg.DoneDir}
 	for _, f := range s.d.Sources() {
-		r := sourceRow{Name: f.Name, Size: size(lang, f.Size), State: fileState(lang, f), Kind: string(f.State),
+		r := sourceRow{Name: f.Name, Size: amount(lang, f.Size, f.Dir, f.Files), State: fileState(lang, f), Kind: string(f.State),
 			Addable: v.Manual && f.State == daemon.FileNew}
 		if f.State == daemon.FileStopped || f.State == daemon.FileFailed {
 			r.RetryID = f.JobID
@@ -83,7 +97,7 @@ func (s *Server) source(lang, noticeFile, notice string) sourceView {
 			v.New++
 		}
 		if f.Name == noticeFile {
-			r.Notice = notice
+			r.Notice = fileNotice(lang, noticeKind, f.Dir)
 		}
 		v.Addable = v.Addable || r.Addable
 		v.Files = append(v.Files, r)
@@ -100,7 +114,7 @@ func (s *Server) sourcePage(w http.ResponseWriter, r *http.Request) {
 	case "jobgone":
 		p.Error, p.ErrorKind = i18n.TIn(p.Lang, "This job no longer exists."), "gone"
 	}
-	p.Data = s.source(p.Lang, q.Get("file"), fileNotice(p.Lang, q.Get("notice")))
+	p.Data = s.source(p.Lang, q.Get("file"), q.Get("notice"))
 	s.render(w, http.StatusOK, "source", p)
 }
 

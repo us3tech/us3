@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"html"
 	"io"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/us3tech/us3/internal/shared/source/sourcetest"
+	"github.com/us3tech/us3/internal/shared/token"
 	"github.com/us3tech/us3/internal/turbine/library"
 )
 
@@ -150,6 +152,41 @@ func TestAStalePageIsToldSo(t *testing.T) {
 	code, _, body := f.post("/library/remove", form)
 	if code != http.StatusConflict || !strings.Contains(body, `data-error="gone"`) {
 		t.Errorf("%d, want 409 with the gone message", code)
+	}
+}
+
+func TestAFormForARenamedEntryIsStale(t *testing.T) {
+	f := newFixture(t, "Alpha")
+	_, body := f.get("/library/remove?path=Alpha.mkv")
+	stale := hiddenFields(t, body)
+	_, body = f.get("/library/rename?path=Alpha.mkv")
+	form := hiddenFields(t, body)
+	form.Set("new", "Gamma")
+	if code, _, _ := f.post("/library/rename", form); code != http.StatusSeeOther {
+		t.Fatalf("rename: %d", code)
+	}
+	before := f.libraryFile()
+	code, _, body := f.post("/library/remove", stale)
+	if code != http.StatusConflict || !strings.Contains(body, `data-error="gone"`) {
+		t.Errorf("%d, want 409 with the gone message", code)
+	}
+	if f.libraryFile() != before {
+		t.Errorf("a stale form changed the library:\n%s", f.libraryFile())
+	}
+}
+
+// Line and title name one entry, the path another: nothing changes.
+func TestAFormMustNameTheEntryItChanges(t *testing.T) {
+	f := newFixture(t, "Alpha", "Beta")
+	before := f.libraryFile()
+	for _, action := range []string{"/library/rename", "/library/remove"} {
+		code, _, body := f.post(action, url.Values{"path": {"Alpha.mkv"}, "line": {"2"}, "title": {"Beta"}, "new": {"Gamma"}})
+		if code != http.StatusConflict || !strings.Contains(body, `data-error="gone"`) {
+			t.Errorf("POST %s: %d, want 409 with the gone message", action, code)
+		}
+	}
+	if f.libraryFile() != before {
+		t.Errorf("the library changed:\n%s", f.libraryFile())
 	}
 }
 
@@ -394,7 +431,7 @@ func TestTheLinkEndpointNeedsTheSessionAndSameOrigin(t *testing.T) {
 func TestThePlayButtonIsADownloadLinkToThePlaylist(t *testing.T) {
 	f := newFixture(t, "Filme/Tears of Steel")
 	_, body := f.get("/")
-	want := `<a class="btn btn-ghost" href="/library/play.m3u?path=Filme%2fTears%20of%20Steel.mkv" data-play="Filme/Tears of Steel.mkv" aria-label="Play" title="Play">`
+	want := `<a class="btn btn-ink" href="/library/play.m3u?path=Filme%2fTears%20of%20Steel.mkv" data-play="Filme/Tears of Steel.mkv" aria-label="Play" title="Play">`
 	if !strings.Contains(body, want) {
 		t.Fatalf("no play link like\n%s\nin\n%s", want, body)
 	}
@@ -421,5 +458,282 @@ func TestThePlayButtonIsOfferedOnlyWithWebDAV(t *testing.T) {
 	_, body := f.get("/")
 	if strings.Contains(body, "data-play=") || strings.Contains(body, "data-player") {
 		t.Error("a play button or the dialog although WebDAV is off")
+	}
+}
+
+// A version 2 link is a folder entry under its title, like turbine open
+// adds it.
+func TestAFolderLinkIsAddedUnderItsTitle(t *testing.T) {
+	f := newFixture(t)
+	tok, err := token.NewV2(1_000_000, 128, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := library.Link{Title: "Season 1", Token: tok}
+	code, loc, _ := f.post("/library/add", url.Values{"link": {link.String()}})
+	if code != http.StatusSeeOther || !strings.Contains(loc, "done=added") || !strings.Contains(loc, "title=Season+1") {
+		t.Fatalf("%d → %q, want 303 with done=added", code, loc)
+	}
+	if !strings.Contains(f.libraryFile(), link.String()) {
+		t.Errorf("library file lacks the link:\n%s", f.libraryFile())
+	}
+	if _, body := f.get("/"); !strings.Contains(body, `href="/library/browse?path=Season%201"`) {
+		t.Error("the library does not show the new entry as a folder")
+	}
+}
+
+// archiveFiles is the version 2 entry the archive tests add; its names
+// carry what HTML, a URL and a playlist line must each escape or drop.
+func archiveFiles() map[string][]byte {
+	return map[string][]byte{
+		"film.mkv":                sourcetest.Data(300_000, 7),
+		"film.nfo":                []byte("A film.\n"),
+		"Subs/de.srt":             []byte("1\n00:00:01,000 --> 00:00:02,000\nHallo\n"),
+		"Subs/en.srt":             []byte("1\n00:00:01,000 --> 00:00:02,000\nHello\n"),
+		"Tom & \"Jerry\" <b>.mkv": sourcetest.Data(20_000, 3),
+	}
+}
+
+// newArchiveFixture serves the version 1 entry "Clip" and the version 2
+// entry "Film" with archiveFiles and an empty folder "Extras".
+func newArchiveFixture(t *testing.T) (*fixture, token.Token) {
+	t.Helper()
+	f := newFixture(t, "Clip")
+	film := sourcetest.UploadV2(t, f.news, archiveFiles(), []string{"Extras"})
+	lines := f.libraryFile() + library.Link{Title: "Film", Token: film}.String() + "\n"
+	if err := os.WriteFile(f.opts.LibraryPath, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.s.sh.Refresh()
+	return f, film
+}
+
+// Listing the library is answered from the tokens alone (Spec §13.8).
+func TestLibraryShowsAV2EntryAsAFolder(t *testing.T) {
+	f, film := newArchiveFixture(t)
+	code, body := f.get("/")
+	if code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	if !strings.Contains(body, `<a class="name" href="/library/browse?path=Film">Film</a>`) {
+		t.Errorf("Film is not a folder to open:\n%s", body)
+	}
+	if want := `<span class="size num">` + humanSize("en", film.StreamSize()) + `</span>`; !strings.Contains(body, want) {
+		t.Errorf("Film lacks its stream size %s", want)
+	}
+	if strings.Contains(body, `data-play="Film"`) {
+		t.Error("a folder has a play button")
+	}
+	for _, s := range []string{`href="/library/rename?path=Film"`, `href="/library/remove?path=Film"`, `data-copy-link="Film"`} {
+		if !strings.Contains(body, s) {
+			t.Errorf("the entry itself lacks %s", s)
+		}
+	}
+	if !strings.Contains(body, `data-play="Clip.mkv"`) {
+		t.Error("the version 1 entry lost its play button")
+	}
+	if strings.Contains(body, "film.mkv") {
+		t.Error("the library lists what is inside the archive")
+	}
+	if n := len(f.news.Fetched()); n != 0 {
+		t.Errorf("listing the library fetched %d articles, want none", n)
+	}
+}
+
+func TestBrowseIntoAV2Entry(t *testing.T) {
+	f, _ := newArchiveFixture(t)
+	code, body := f.get("/library/browse?path=Film")
+	if code != http.StatusOK {
+		t.Fatalf("status %d:\n%s", code, body)
+	}
+	for _, s := range []string{
+		`<span class="name">film.mkv</span>`,
+		`<span class="name">film.nfo</span>`,
+		`<a class="name" href="/library/browse?path=Film%2fSubs">Subs</a>`,
+		`<a class="name" href="/library/browse?path=Film%2fExtras">Extras</a>`,
+		`data-play="Film/film.mkv"`,
+		`data-copy-dav="Film/film.nfo"`,
+		`<a href="/">Library</a>`,
+		`<span class="size num">300 kB</span>`,
+	} {
+		if !strings.Contains(body, s) {
+			t.Errorf("the folder lacks %s", s)
+		}
+	}
+	for _, s := range []string{`data-play="Film/film.nfo"`, "/library/rename", "/library/remove", "data-copy-link"} {
+		if strings.Contains(body, s) {
+			t.Errorf("the folder offers %s", s)
+		}
+	}
+	// Names inside an archive are the uploader's text.
+	if strings.Contains(body, "<b>") || !strings.Contains(body, "Tom &amp; &#34;Jerry&#34; &lt;b&gt;.mkv") {
+		t.Errorf("a name from the archive is not escaped:\n%s", body)
+	}
+
+	code, body = f.get("/library/browse?path=" + url.QueryEscape("Film/Subs"))
+	if code != http.StatusOK || !strings.Contains(body, `<span class="name">de.srt</span>`) || !strings.Contains(body, `<span class="name">en.srt</span>`) {
+		t.Errorf("Film/Subs: %d\n%s", code, body)
+	}
+	if strings.Contains(body, "data-play=") {
+		t.Error("a subtitle has a play button")
+	}
+	if !strings.Contains(body, `<a href="/library/browse?path=Film">Film</a>`) {
+		t.Error("the way back to the entry is missing")
+	}
+	if code, body = f.get("/library/browse?path=Film%2fExtras"); code != http.StatusOK || !strings.Contains(body, "This folder is empty.") {
+		t.Errorf("Film/Extras: %d, want the empty sentence", code)
+	}
+	for _, p := range []string{"Clip.mkv", "Nothing", "Film/film.mkv", "Film/Nothing", ""} {
+		if code, _ := f.get("/library/browse?path=" + url.QueryEscape(p)); code != http.StatusNotFound {
+			t.Errorf("browse %q: %d, want 404", p, code)
+		}
+	}
+}
+
+func TestNoRenameInsideAnArchive(t *testing.T) {
+	f, _ := newArchiveFixture(t)
+	if code, _ := f.get("/library/rename?path=" + url.QueryEscape("Film/film.mkv")); code != http.StatusNotFound {
+		t.Errorf("rename page inside the archive: %d, want 404", code)
+	}
+	before := f.libraryFile()
+	for _, action := range []string{"/library/rename", "/library/remove"} {
+		code, _, body := f.post(action, url.Values{"path": {"Film/film.mkv"}, "line": {"2"}, "title": {"Film"}, "new": {"Other"}})
+		if code != http.StatusNotFound || !strings.Contains(body, `data-error="gone"`) {
+			t.Errorf("POST %s inside the archive: %d, want 404 with the gone message", action, code)
+		}
+	}
+	if f.libraryFile() != before {
+		t.Errorf("the library changed:\n%s", f.libraryFile())
+	}
+	// Moving an entry into a version 2 entry is refused as below a file.
+	code, _, body := f.post("/library/rename", url.Values{"path": {"Clip.mkv"}, "line": {"1"}, "title": {"Clip"}, "new": {"Film/Clip"}})
+	if code != http.StatusConflict || !strings.Contains(body, `data-error="taken"`) {
+		t.Errorf("moving into the archive: %d, want 409 taken", code)
+	}
+	// The entry itself is renamed as any other.
+	_, body = f.get("/library/rename?path=Film")
+	form := hiddenFields(t, body)
+	form.Set("new", "Films/Film")
+	if code, loc, _ := f.post("/library/rename", form); code != http.StatusSeeOther || !strings.Contains(loc, "done=renamed") {
+		t.Errorf("renaming the entry: %d → %q", code, loc)
+	}
+}
+
+func TestUnreachableArchiveShowsASentence(t *testing.T) {
+	f, film := newArchiveFixture(t)
+	f.news.Remove(film.SegmentID(0, 0))
+	code, body := f.get("/library/browse?path=Film")
+	if code != http.StatusBadGateway || !strings.Contains(body, `data-error="unreachable"`) {
+		t.Fatalf("%d, want 502 with the unreachable message:\n%s", code, body)
+	}
+	if !strings.Contains(body, html.EscapeString("The contents of this folder could not be fetched from the news server. Try again in a moment.")) {
+		t.Error("the sentence is missing")
+	}
+	if strings.Contains(body, "This folder is empty.") {
+		t.Error("an unreachable folder claims to be empty")
+	}
+	if _, body := f.get("/library/browse?path=Film", "Accept-Language", "de"); !strings.Contains(body, "Newsserver") {
+		t.Error("the sentence has no German")
+	}
+	if code, body := f.get("/"); code != http.StatusOK || !strings.Contains(body, `href="/library/browse?path=Film"`) {
+		t.Errorf("the library no longer lists Film: %d", code)
+	}
+	// The way back comes from the library, which needs no directory.
+	code, body = f.get("/library/browse?path=" + url.QueryEscape("Film/Subs"))
+	if code != http.StatusBadGateway {
+		t.Errorf("Film/Subs: %d, want 502", code)
+	}
+	for _, want := range []string{`<a href="/">Library</a> / <a href="/library/browse?path=Film">Film</a>`, "<h1>Subs</h1>"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Film/Subs lacks %s:\n%s", want, body)
+		}
+	}
+}
+
+func TestMonogramIsStablePerName(t *testing.T) {
+	i1, h1 := monogram("Tears of Steel")
+	i2, h2 := monogram("Tears of Steel")
+	if i1 != i2 || h1 != h2 {
+		t.Errorf("two calls differ: %q/%d and %q/%d", i1, h1, i2, h2)
+	}
+	if i1 != "T" {
+		t.Errorf("initial %q, want T", i1)
+	}
+	if i, _ := monogram("éclair"); i != "É" {
+		t.Errorf("initial of éclair %q, want É", i)
+	}
+	if i, _ := monogram(""); i != "?" {
+		t.Errorf("initial of nothing %q, want ?", i)
+	}
+	seen := map[int]bool{}
+	for n := range 1000 {
+		_, h := monogram(fmt.Sprintf("t%d", n))
+		if h < 0 || h >= 8 {
+			t.Fatalf("hue %d outside [0,8)", h)
+		}
+		seen[h] = true
+	}
+	if len(seen) != 8 {
+		t.Errorf("only %d of the eight hues occur", len(seen))
+	}
+}
+
+func TestTheLibrarySummarisesItsTitles(t *testing.T) {
+	s := snapshotServer(t, nil)
+	const sum = 1_843_200_000 + 700_000 + 365_000_000
+	if _, got := s.tree("en"); got != "3 titles · "+humanSize("en", sum) {
+		t.Errorf("summary %q", got)
+	}
+	if _, got := s.tree("de"); got != "3 Titel · "+humanSize("de", sum) {
+		t.Errorf("German summary %q", got)
+	}
+	one := newFixture(t, "Film")
+	if _, got := one.s.tree("en"); got != "1 title · "+humanSize("en", int64(len(one.data))) {
+		t.Errorf("summary of one entry %q", got)
+	}
+	empty := newFixture(t)
+	if _, got := empty.s.tree("en"); got != "" {
+		t.Errorf("summary of an empty library %q, want none", got)
+	}
+}
+
+func TestAFolderCountsItsEntries(t *testing.T) {
+	nodes, _ := snapshotServer(t, nil).tree("en")
+	for _, n := range nodes {
+		if n.Name == "Filme" {
+			if n.Count != 2 {
+				t.Errorf("Filme counts %d, want 2", n.Count)
+			}
+			return
+		}
+	}
+	t.Fatal("no folder Filme")
+}
+
+func TestTheLibraryPageHasItsNewParts(t *testing.T) {
+	resp := call(t, snapshotServer(t, nil).Handler(), "GET", "/", nil, "Accept-Language", "en")
+	b, _ := io.ReadAll(resp.Body)
+	body := string(b)
+	for _, want := range []string{
+		`<h1>What would you like to watch?</h1>`,
+		`<label for="title">File as</label>`,
+		`<small>For VLC, IINA or Plex</small>`,
+		`<small>To pass on</small>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+	for _, name := range []string{"Mountain Hike", "Sintel", "Tears of Steel"} {
+		initial, hue := monogram(name)
+		if want := fmt.Sprintf(`class="tile hue-%d"[^>]*>%s</`, hue, initial); !regexp.MustCompile(want).MatchString(body) {
+			t.Errorf("%s has no tile like %s", name, want)
+		}
+	}
+	if !regexp.MustCompile(`<a class="btn btn-ink"[^>]*data-play="[^"]+"[^>]*>(<svg.*?</svg>)?Play</a>`).MatchString(body) {
+		t.Error("no ink play button that says Play")
+	}
+	if !regexp.MustCompile(`<span[^>]*data-recognised[^>]*\shidden[^>]*>.*?Link recognised</span>`).MatchString(body) {
+		t.Error("no hidden sign that the link is recognised")
 	}
 }

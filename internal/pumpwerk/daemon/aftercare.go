@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -259,7 +258,17 @@ func (d *Service) checkFirst(ctx context.Context, a *state.Job, tok token.Token,
 		a.CushionLost, a.CushionLeft = rep.LostBlocks, rep.RecoveryBlocks-rep.LostRecoveryBlocks
 		a.FindingsKnown = true
 	}
-	if rep.Complete() {
+	// A thin directory segment with no generation left for a copy is
+	// nothing the round can do; it is only reported.
+	plan := rep.Repost()
+	copies := len(plan.Copies) > 0
+	a.DirThin = len(rep.DirThin)
+	if len(plan.CopiesStuck) > 0 {
+		d.log.Warn("aftercare: directory segments with no generation left for a copy", "id", a.ID,
+			"segments", len(plan.CopiesStuck), "generation", source.MaxGen)
+	}
+	whole := rep.Complete() && !copies
+	if whole {
 		// Nothing left that a failed repost would have had to post.
 		a.RepostDue, a.RepostBy, a.RepostError = false, "", ""
 	}
@@ -270,18 +279,25 @@ func (d *Service) checkFirst(ctx context.Context, a *state.Job, tok token.Token,
 		d.log.Info("aftercare: sample found missing bodies; not widened", "id", a.ID)
 	}
 
-	if rep.Complete() {
+	if whole {
 		d.log.Info("aftercare: complete", "id", a.ID)
 		return nil
 	}
-	d.log.Warn("aftercare: something is missing", "id", a.ID,
-		"segments", a.SegmentsMissing, "par2", a.PAR2Missing,
-		"repairable", a.Repairable)
+	if !rep.Complete() {
+		d.log.Warn("aftercare: something is missing", "id", a.ID,
+			"segments", a.SegmentsMissing, "par2", a.PAR2Missing,
+			"repairable", a.Repairable)
+	}
+	if copies {
+		d.log.Warn("aftercare: directory segments down to one copy", "id", a.ID,
+			"segments", len(plan.Copies))
+	}
 
 	if !cfg.Aftercare.AutoRepost && !o.manual {
 		return d.clearRepostDue(a)
 	}
-	if err := d.mayRepostAs(a, cfg, o); err != nil {
+	held, err := d.mayRepostFor(a, cfg, o, copies)
+	if err != nil {
 		if o.manual {
 			d.log.Warn("no repost by hand", "id", a.ID, "reason", err)
 		} else {
@@ -289,9 +305,12 @@ func (d *Service) checkFirst(ctx context.Context, a *state.Job, tok token.Token,
 		}
 		return d.clearRepostDue(a)
 	}
+	if held != nil {
+		d.log.Warn("lost articles stay; only directory copies go out", "id", a.ID, "reason", held)
+	}
 	// The round looked before the check, which can take long: a Continue or
 	// an Enqueue meanwhile may have started a job (docs/daemon-analysis.md §8).
-	if why := d.claimRepost(a, rep); why != "" {
+	if why := d.claimRepost(a, rep, held == nil); why != "" {
 		a.RepostDue, a.RepostBy = true, o.by()
 		d.log.Info("repost deferred while "+why, "id", a.ID, "by", a.RepostBy)
 		return d.save(a)
@@ -300,7 +319,7 @@ func (d *Service) checkFirst(ctx context.Context, a *state.Job, tok token.Token,
 	if err := d.clearRepostDue(a); err != nil {
 		return err
 	}
-	err = d.repost(ctx, a, tok, rep, cfg)
+	err = d.repost(ctx, a, tok, rep, cfg, held == nil)
 	// A shutdown mid-repost is no failure of the repost.
 	if err != nil && ctx.Err() == nil {
 		a.RepostError = redactServer(err.Error(), cfg.Server)
@@ -400,7 +419,7 @@ func (d *Service) knownSecond(a *state.Job, tok token.Token, rep health.Report) 
 
 // claimRepost marks the repost as running under the lock next takes, so a
 // repost and an upload never post side by side; it says why not otherwise.
-func (d *Service) claimRepost(a *state.Job, rep health.Report) string {
+func (d *Service) claimRepost(a *state.Job, rep health.Report, lostToo bool) string {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	switch {
@@ -411,9 +430,12 @@ func (d *Service) claimRepost(a *state.Job, rep health.Report) string {
 	case d.reposting != nil:
 		return "another repost runs"
 	}
-	total := len(rep.SegmentsLost) // a rescue posts no PAR2
-	if a.Repairable == "source" {
-		total += len(rep.PAR2Lost)
+	total := len(rep.Repost().Copies)
+	if lostToo {
+		total += len(rep.SegmentsLost)
+		if a.Repairable == "source" { // a rescue posts no PAR2
+			total += len(rep.PAR2Lost)
+		}
 	}
 	d.reposting = &Repost{ID: a.ID, Name: filepath.Base(a.Source), Total: total}
 	d.notifyLocked()
@@ -450,7 +472,8 @@ func (d *Service) repostPosted() {
 // The source only counts if it's unchanged: from source and token, the ZIP
 // stream is byte-identically reproducible (Spec §6), from a changed file it
 // isn't — and posting a segment with different content under a new
-// generation is expressly forbidden.
+// generation is expressly forbidden. A version 2 source counts when a fresh
+// scan makes the stream the token names (Spec §13.5).
 //
 // Whether PAR2 still carries is health.Report's question, not one to answer a
 // second time here: a lost segment is not one lost block, and a PAR2 article
@@ -458,7 +481,7 @@ func (d *Service) repostPosted() {
 // answer in the wrong unit — and it's the answer someone relies on when their
 // source is gone.
 func (d *Service) repairState(a *state.Job, rep health.Report) string {
-	if st, err := os.Stat(a.Source); err == nil && st.Size() == a.Size {
+	if d.unchanged(a) {
 		return "source"
 	}
 	if a.NPar2 == 0 {
@@ -468,6 +491,19 @@ func (d *Service) repairState(a *state.Job, rep health.Report) string {
 		return "par2"
 	}
 	return "none"
+}
+
+func (d *Service) unchanged(a *state.Job) bool {
+	if a.Version() != 2 {
+		st, err := os.Stat(a.Source)
+		return err == nil && st.Size() == a.Size
+	}
+	tok, err := token.ParseToken(a.Token)
+	if err != nil {
+		return false
+	}
+	_, tree, err := d.sourceOf(a)
+	return err == nil && sameSource(a, tok, tree) == nil
 }
 
 // mayRepost checks the guardrails. Posted articles are not retrievable, so
@@ -480,9 +516,40 @@ func (d *Service) mayRepost(a *state.Job, cfg config.Config) error {
 // skips the switches and the 24 hours, never the cap; each button repairs
 // only its own way (docs/pumpwerk-aftercare-design.md §3).
 func (d *Service) mayRepostAs(a *state.Job, cfg config.Config, o checkOpts) error {
-	if a.SegmentsMissing == 0 && a.PAR2Missing == 0 {
-		return errors.New(i18n.T("nothing is missing"))
+	_, err := d.mayRepostFor(a, cfg, o, false)
+	return err
+}
+
+// mayRepostFor is mayRepostAs for a finding that may also hold thin
+// directory segments. A copy of one needs neither the source nor PAR2 (Spec
+// §13.7), so the rule on lost articles does not hold the copies back: held
+// is why the lost articles stay where the copies go out alone.
+func (d *Service) mayRepostFor(a *state.Job, cfg config.Config, o checkOpts, copies bool) (held, err error) {
+	lost := a.SegmentsMissing > 0 || a.PAR2Missing > 0
+	if !lost && !copies {
+		return nil, errors.New(i18n.T("nothing is missing"))
 	}
+	if lost {
+		held = mayRepairLost(a, cfg, o)
+		if held != nil && !copies {
+			return nil, held
+		}
+	}
+	max := cfg.Aftercare.MaxReposts
+	if max > 0 && a.Reposts >= max {
+		return nil, &CapError{Reposts: a.Reposts, Max: max}
+	}
+	// Not again until tomorrow after a fresh repost: something just posted
+	// may not have reached every peer yet and would otherwise look like a
+	// new loss.
+	if !o.manual && time.Since(a.LastRepost) < 24*time.Hour && !a.LastRepost.IsZero() {
+		return nil, errors.New(i18n.T("the last repost was less than 24 hours ago"))
+	}
+	return held, nil
+}
+
+// mayRepairLost is the guardrail on how lost articles come back.
+func mayRepairLost(a *state.Job, cfg config.Config, o checkOpts) error {
 	if a.Repairable != "source" {
 		// Without the source the PAR2 set has to carry it, and that is only
 		// allowed when the operator asked for it: a rescue fetches
@@ -499,23 +566,55 @@ func (d *Service) mayRepostAs(a *state.Job, cfg config.Config, o checkOpts) erro
 	} else if o.rescue {
 		return ErrSourceThere
 	}
-	max := cfg.Aftercare.MaxReposts
-	if max > 0 && a.Reposts >= max {
-		return &CapError{Reposts: a.Reposts, Max: max}
-	}
-	// Not again until tomorrow after a fresh repost: something just posted
-	// may not have reached every peer yet and would otherwise look like a
-	// new loss.
-	if !o.manual && time.Since(a.LastRepost) < 24*time.Hour && !a.LastRepost.IsZero() {
-		return errors.New(i18n.T("the last repost was less than 24 hours ago"))
-	}
 	return nil
 }
 
+// repost replaces what rep found lost, unless lostToo is false, and then
+// copies the directory segments it found down to one copy, in the same round;
+// either counts as one repost.
 func (d *Service) repost(ctx context.Context, a *state.Job, tok token.Token,
-	rep health.Report, cfg config.Config) error {
+	rep health.Report, cfg config.Config, lostToo bool) error {
 
 	plan := rep.Repost()
+	var lostErr error
+	counted := false
+	if !rep.Complete() && lostToo {
+		counted, lostErr = d.repostLost(ctx, a, tok, rep, plan, cfg)
+		// Articles stuck in the last generation must not cost the directory
+		// its last copy: without it the whole upload is unreadable.
+		var stuck stuckError
+		if lostErr != nil && !errors.As(lostErr, &stuck) {
+			return lostErr
+		}
+	}
+	if len(plan.Copies) == 0 {
+		return lostErr
+	}
+	if err := d.copyThin(ctx, a, tok, plan, cfg, !counted); err != nil {
+		return errors.Join(lostErr, err)
+	}
+	return lostErr
+}
+
+// stuckError is a repost with nothing to post: every lost article is in the
+// last generation already.
+type stuckError struct{ msg string }
+
+func (e stuckError) Error() string { return e.msg }
+
+// repostLost reposts the lost articles and reports whether that counted as
+// the round's repost.
+func (d *Service) repostLost(ctx context.Context, a *state.Job, tok token.Token,
+	rep health.Report, plan health.RepostPlan, cfg config.Config) (bool, error) {
+
+	before := a.Reposts
+	err := d.repostLostArticles(ctx, a, tok, rep, plan, cfg)
+	return a.Reposts > before, err
+}
+
+func (d *Service) repostLostArticles(ctx context.Context, a *state.Job, tok token.Token,
+	rep health.Report, plan health.RepostPlan, cfg config.Config) error {
+
 	segs, pars := plan.Segments, plan.PAR2
 	if len(plan.Stuck) > 0 {
 		d.log.Warn("repost: articles lost in the last generation", "id", a.ID,
@@ -532,30 +631,40 @@ func (d *Service) repost(ctx context.Context, a *state.Job, tok token.Token,
 		}
 	}
 	if stuck > 0 && len(segs) == 0 && len(pars) == 0 {
-		return errors.New(i18n.Tf("Every lost article is already in generation %d, so none can be reposted.",
-			source.MaxGen))
+		return stuckError{i18n.Tf("Every lost article is already in generation %d, so none can be reposted.",
+			source.MaxGen)}
 	}
 	if rescue {
 		return d.rescueAndRepost(ctx, a, tok, segs, cfg)
 	}
 
-	f, err := os.Open(a.Source)
+	src, tree, err := d.sourceOf(a)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	if src != nil {
+		defer src.Close()
+	}
+	// The check found the source unchanged, but it may have changed since:
+	// a segment must never go out with other content (Spec §6).
+	if tree != nil {
+		if err := sameSource(a, tok, tree); err != nil {
+			return err
+		}
+	}
 
 	d.log.Info("automatic repost", "id", a.ID,
 		"segments", len(segs), "par2", len(pars))
 
-	res, err := upload.Run(ctx, f, upload.Options{
+	res, err := upload.Run(ctx, src, upload.Options{
 		OnPosted: func(source.Kind, int, uint8) { d.repostPosted() },
 		Token:    tok, Group: a.Group, From: senderOf(a, cfg),
 		Workers: cfg.Server.Connections, Retries: cfg.Upload.Retries,
 		Poster:       d.dial(ctx, cfg),
 		OnlySegments: segs, OnlyPAR2: pars,
 		PAR2Budget: upload.MemoryBudget(int64(cfg.Upload.MaxRecoveryMB) * 1024 * 1024),
-		Reopen:     func() (io.ReadCloser, error) { return os.Open(a.Source) },
+		Reopen:     reopen(a, tree),
+		Tree:       tree,
 	})
 	if err != nil {
 		return err
@@ -654,5 +763,45 @@ func (d *Service) rescueAndRepost(ctx context.Context, a *state.Job, tok token.T
 	}
 	d.log.Info("rescue done", "id", a.ID, "segments", res.Segments,
 		"par2_still_missing", a.PAR2Missing)
+	return d.save(a)
+}
+
+// copyThin posts a second copy of every directory segment rep found
+// readable in one generation only, from the copy still there (Spec §13.7).
+// counts says no repost was counted before it in this round, so the copies
+// count as the round's repost: they are held to the cap and the 24 hours.
+func (d *Service) copyThin(ctx context.Context, a *state.Job, tok token.Token,
+	plan health.RepostPlan, cfg config.Config, counts bool) error {
+
+	dial := d.readConn(cfg)
+	if dial == nil {
+		return errors.New(i18n.T("There is no read connection to copy the directory segments from."))
+	}
+	conn, err := dial()
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	d.log.Info("copying directory segments", "id", a.ID, "segments", len(plan.Copies))
+	res, err := health.CopyThin(ctx, source.New(tok, conn), upload.Options{
+		OnPosted: func(source.Kind, int, uint8) { d.repostPosted() },
+		Token:    tok, Group: a.Group, From: senderOf(a, cfg),
+		Workers: cfg.Server.Connections, Retries: cfg.Upload.Retries,
+		Poster: d.dial(ctx, cfg),
+	}, plan)
+	if err != nil {
+		return err
+	}
+	if counts {
+		a.Reposts++
+		a.LastRepost = time.Now().UTC()
+		a.RepostError = ""
+		if cfg.Second.On() {
+			secondWait(a, cfg.Second.Host, a.LastRepost)
+		}
+	}
+	a.DirThin = len(plan.CopiesStuck)
+	d.log.Info("directory segments copied", "id", a.ID, "segments", res.Segments)
 	return d.save(a)
 }

@@ -343,7 +343,7 @@ func TestMappedExtensionReachesTheToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tok, err := d.tokenFor(a, d.Config())
+	tok, err := d.tokenFor(a, d.Config(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

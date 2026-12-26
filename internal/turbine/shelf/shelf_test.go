@@ -68,18 +68,19 @@ func TestLookupOfAMissingNameIsNotExist(t *testing.T) {
 func TestReaderIsCachedPerToken(t *testing.T) {
 	tok := testToken(t)
 	opened := 0
-	open := func(tk token.Token, name string) (*zipaes.Reader, error) {
+	open := func(tk token.Token, name string, _ *Known) (Volume, error) {
 		opened++
 		l, err := zipaes.NewLayout(tk.Password(), tk.Salt(), int64(tk.FileSize), tk.Extension)
 		if err != nil {
-			return nil, err
+			return Volume{}, err
 		}
-		return zipaes.NewReader(l, tk.BlockLen(), nil), nil
+		return Volume{File: zipaes.NewReader(l, tk.BlockLen(), nil)}, nil
 	}
 	s := New(library.Open(writeLibrary(t, library.Link{Title: "Film", Token: tok})), open)
 
-	a, _ := s.Reader(tok, "Film.mkv")
-	b, _ := s.Reader(tok, "Film.mkv")
+	it := resolve(t, s, "Film.mkv")
+	a, _ := s.ReaderAt(it)
+	b, _ := s.ReaderAt(it)
 	if a != b || opened != 1 {
 		t.Errorf("opened %d readers for one token, want 1 shared", opened)
 	}
@@ -128,10 +129,11 @@ func TestHooksHearFetchedBytesAndAGapOnce(t *testing.T) {
 	news.Remove(tok.SegmentID(2, 0))
 	var fetched atomic.Int64
 	h := &heard{}
-	r, err := PooledWith(p, func() int { return 0 }, hooksFor(h, &fetched))(tok, "Film.mkv")
+	v, err := PooledWith(p, func() int { return 0 }, hooksFor(h, &fetched))(tok, "Film.mkv", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	r := v.File
 
 	// Twice: a player retrying the range must not report the gap twice.
 	for range 2 {
@@ -157,10 +159,11 @@ func TestHooksHearAGiveUp(t *testing.T) {
 	}
 	var fetched atomic.Int64
 	h := &heard{}
-	r, err := PooledWith(p, func() int { return 0 }, hooksFor(h, &fetched))(tok, "Film.mkv")
+	v, err := PooledWith(p, func() int { return 0 }, hooksFor(h, &fetched))(tok, "Film.mkv", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	r := v.File
 	if _, err := r.ReadAt(make([]byte, len(data)), 0); err == nil {
 		t.Fatal("expected the read to fail on five lost segments in a row")
 	}
@@ -174,10 +177,11 @@ func TestHooksHearAGiveUp(t *testing.T) {
 func TestACachedReadCountsNothing(t *testing.T) {
 	_, tok, _, p := newsWith(t, 300_000)
 	var fetched atomic.Int64
-	r, err := PooledWith(p, func() int { return 0 }, hooksFor(&heard{}, &fetched))(tok, "Film.mkv")
+	v, err := PooledWith(p, func() int { return 0 }, hooksFor(&heard{}, &fetched))(tok, "Film.mkv", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	r := v.File
 	buf := make([]byte, 1000)
 	r.ReadAt(buf, 0)
 	first := fetched.Load()
@@ -191,8 +195,8 @@ func TestPooledWithAsksTheDepthOnEveryOpen(t *testing.T) {
 	_, tok, _, p := newsWith(t, 300_000)
 	asked := 0
 	open := PooledWith(p, func() int { asked++; return 2 }, Hooks{})
-	open(tok, "a.mkv")
-	open(tok, "b.mkv")
+	open(tok, "a.mkv", nil)
+	open(tok, "b.mkv", nil)
 	if asked != 2 {
 		t.Errorf("depth asked %d times, want once per open", asked)
 	}

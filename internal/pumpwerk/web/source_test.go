@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/us3tech/us3/internal/pumpwerk/daemon"
 )
@@ -177,5 +178,69 @@ func TestALockedModeIsOnlyChangedInTheFile(t *testing.T) {
 	resp := call(t, f.h, "POST", "/source/mode", url.Values{"mode": {"auto"}}, en...)
 	if resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body(t, resp), "is set in pmpwrk.conf") {
 		t.Errorf("posting anyway: %d", resp.StatusCode)
+	}
+}
+
+// writeTree lays files out below dir: relative path → size.
+func writeTree(t *testing.T, dir string, files map[string]int) {
+	t.Helper()
+	for rel, size := range files {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, make([]byte, size), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A folder is a row like a file: its files with content and their sum, a
+// hidden name not counted; a folder still arriving is growing like a file.
+func TestSourceListShowsAFolder(t *testing.T) {
+	f := newFixture(t, scene{hold: 1})
+	in := f.d.Config().InDir
+	writeTree(t, filepath.Join(in, "Holiday.2026"), map[string]int{
+		"film.mkv": 2_000_000, "subs/film.en.srt": 500_000, ".DS_Store": 6_000,
+	})
+	writeTree(t, filepath.Join(in, "Arriving"), map[string]int{"a.mkv": 1000, "b.mkv.part": 1000})
+	var files []daemon.SourceFile
+	for i := 0; i < 500; i++ {
+		files = f.d.Sources()
+		if len(files) == 2 && files[1].State == daemon.FileNew {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	page := body(t, call(t, f.h, "GET", "/source", nil, en...))
+	r := fileRow(t, page, "Holiday.2026")
+	for _, want := range []string{"2.5 MB · 2 files", "New", `name="one" value="Holiday.2026"`} {
+		if !strings.Contains(r, want) {
+			t.Errorf("the folder's row lacks %q: %s", want, r)
+		}
+	}
+	if r := fileRow(t, page, "Arriving"); !strings.Contains(r, "Still being written") || strings.Contains(r, `name="one"`) {
+		t.Errorf("a folder still arriving: %s", r)
+	}
+	de := fileRow(t, body(t, call(t, f.h, "GET", "/source", nil, "Accept-Language", "de")), "Holiday.2026")
+	if !strings.Contains(de, "2,5 MB · 2 Dateien") {
+		t.Errorf("the German row: %s", de)
+	}
+
+	resp := call(t, f.h, "POST", "/source/add", url.Values{"one": {"Holiday.2026"}})
+	if loc := resp.Header.Get("Location"); loc != "/source" {
+		t.Fatalf("adding the folder: %q", loc)
+	}
+	all, _ := f.store.All()
+	if len(all) != 1 || all[0].Version() != 2 || all[0].Files != 2 || all[0].Skipped != 1 || all[0].Size != 2_500_000 {
+		t.Fatalf("jobs %+v, want one version 2 job of 2 files", all)
+	}
+	resp = call(t, f.h, "POST", "/source/add", url.Values{"one": {"Arriving"}})
+	loc := resp.Header.Get("Location")
+	if loc != "/source?file=Arriving&notice=growing" {
+		t.Fatalf("adding a folder still arriving: %q", loc)
+	}
+	if r := fileRow(t, body(t, call(t, f.h, "GET", loc, nil, en...)), "Arriving"); !strings.Contains(r, "This folder is still being written.") {
+		t.Errorf("no notice at the folder's row: %s", r)
 	}
 }

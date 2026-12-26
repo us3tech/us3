@@ -92,14 +92,17 @@ func (l Link) String() string {
 }
 
 // Path is where the entry sits in the library: the title unchanged, split
-// at "/", with the extension from the token (Spec §11.3). Empty for a title
-// with no usable level. Only valid for a link that ParseLink accepted.
+// at "/", with the extension from the token (Spec §11.3). A version 2 entry
+// is a folder and gets none (Spec §13.8). Empty for a title with no usable
+// level. Only valid for a link that ParseLink accepted.
 func (l Link) Path() string {
 	lv := levels(l.Title)
 	if len(lv) == 0 {
 		return ""
 	}
-	lv[len(lv)-1] += "." + l.Token.Extension
+	if l.Token.Version != 2 {
+		lv[len(lv)-1] += "." + l.Token.Extension
+	}
 	return strings.Join(lv, "/")
 }
 

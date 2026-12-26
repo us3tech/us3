@@ -5,11 +5,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/us3tech/us3/internal/shared/nntp"
+	"github.com/us3tech/us3/internal/turbine/pool"
 	"github.com/us3tech/us3/internal/turbine/status"
 )
 
@@ -20,16 +23,170 @@ func TestStatusShowsNumbersWithoutJavaScript(t *testing.T) {
 	f.s.st.Add(status.Notice{Kind: status.Gap, Title: "Tears of Steel", Percent: 37})
 	_, body := f.get("/status")
 	for _, want := range []string{
-		`id="rate"`, "12500000", // in the samples of the last minute; which second depends on the sampler's tick
+		`id="rate"`, "Peak 12.5 MB/s", // the last minute's peak; which second holds it depends on the sampler's tick
 		`id="conn"`, "/ 4",
 		`id="total"`, "0.01", // GB since the start
 		"Tears of Steel", "37",
-		`id="curve-line" d="M`,
 		f.srv.Listener.Addr().String() + "/dav/",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("status page lacks %q", want)
 		}
+	}
+}
+
+var barRE = regexp.MustCompile(`<i( class="now")? style="height: (\d+)%"></i>`)
+
+func TestThePageDrawsSixtyBars(t *testing.T) {
+	f := newFixture(t)
+	_, body := f.get("/status")
+	start := strings.Index(body, `id="bars"`)
+	if start < 0 {
+		t.Fatal("the page has no #bars")
+	}
+	end := strings.Index(body[start:], "</div>")
+	bars := barRE.FindAllStringSubmatch(body[start:start+end], -1)
+	if len(bars) != 60 {
+		t.Fatalf("%d bars, want 60", len(bars))
+	}
+	for i, b := range bars {
+		if now := b[1] != ""; now != (i == len(bars)-1) {
+			t.Errorf("bar %d: class now %v", i, now)
+		}
+	}
+}
+
+func TestBarsFollowTheCurveScale(t *testing.T) {
+	// CurveScale is 1.15 × 2e6 = 2.3e6.
+	if v := newTiles("en", []int64{0, 1e6, 2e6}, pool.Stats{}, 0); !reflect.DeepEqual(v.Bars, []int{0, 43, 87}) {
+		t.Errorf("bars %v, want [0 43 87]", v.Bars)
+	}
+	idle := newTiles("en", make([]int64, 60), pool.Stats{}, 0)
+	for i, h := range idle.Bars {
+		if h != 0 {
+			t.Fatalf("idle bar %d is %d%%", i, h)
+		}
+	}
+	f := newFixture(t)
+	if got, want := len(f.s.tiles("en").Bars), len(f.s.st.Throughput()); got != want {
+		t.Errorf("%d bars for %d samples", got, want)
+	}
+}
+
+func TestPeakAndMeanOfTheLastMinute(t *testing.T) {
+	tp := make([]int64, 60)
+	for i := range tp {
+		tp[i] = 2e6
+	}
+	tp[17] = 6e6
+	for _, c := range []struct{ lang, peak, mean string }{{"en", "6.0", "2.1"}, {"de", "6,0", "2,1"}} {
+		v := newTiles(c.lang, tp, pool.Stats{}, 0)
+		if v.Peak != c.peak || v.Mean != c.mean {
+			t.Errorf("%s: peak %q mean %q, want %q %q", c.lang, v.Peak, v.Mean, c.peak, c.mean)
+		}
+	}
+}
+
+func TestSegmentsUpToSixteenConnections(t *testing.T) {
+	v := newTiles("en", make([]int64, 60), pool.Stats{Size: 8, Busy: 6}, 0)
+	if want := []bool{true, true, true, true, true, true, false, false}; !reflect.DeepEqual(v.Segments, want) {
+		t.Errorf("segments %v, want %v", v.Segments, want)
+	}
+	if v := newTiles("en", make([]int64, 60), pool.Stats{Size: 50, Busy: 3}, 0); v.Segments != nil {
+		t.Errorf("50 connections as segments: %v", v.Segments)
+	}
+	f := newFixture(t)
+	f.opts.Access.Connections = 50
+	f.opts.FileAccess = f.opts.Access
+	f.start()
+	_, body := f.get("/status")
+	if !strings.Contains(body, `<div class="meter" id="meter" role="img" aria-label="0 of 50 connections in use">`) {
+		t.Error("50 connections are not shown as one bar")
+	}
+	f = newFixture(t)
+	_, body = f.get("/status")
+	if !strings.Contains(body, `<div class="segments" id="meter" role="img" aria-label="0 of 4 connections in use"><span></span><span></span><span></span><span></span></div>`) {
+		t.Error("4 connections are not shown as segments")
+	}
+}
+
+func TestNoticesCarryATag(t *testing.T) {
+	for _, c := range []struct {
+		kind         status.Kind
+		want, en, de string
+	}{
+		{status.Gap, "gap", "Gap", "Lücke"},
+		{status.GiveUp, "giveup", "Incomplete", "Unvollständig"},
+		{status.NewsServer, "server", "Server", "Server"},
+		{status.Mount, "mount", "Folder", "Ordner"},
+	} {
+		if kind, tag := noticeKind("en", c.kind); kind != c.want || tag != c.en {
+			t.Errorf("%v: %q %q, want %q %q", c.kind, kind, tag, c.want, c.en)
+		}
+		if _, tag := noticeKind("de", c.kind); tag != c.de {
+			t.Errorf("%v in German: %q, want %q", c.kind, tag, c.de)
+		}
+	}
+	f := newFixture(t)
+	f.s.st.Add(status.Notice{Kind: status.Gap, Title: "Tears of Steel", Percent: 37})
+	_, body := f.get("/status")
+	if !strings.Contains(body, `<li class="card" data-kind="gap"><span class="tag">Gap</span>`) {
+		t.Errorf("the gap notice carries no tag:\n%s", body)
+	}
+}
+
+func TestTheMountWarningOffersTheFolderSetting(t *testing.T) {
+	link := `<a class="btn btn-outline" href="/settings#mount">Change folder</a>`
+	f := newFixture(t)
+	f.s.st.Stand("mount", status.Notice{Kind: status.Mount, Folder: "/volume1/us3", Err: errors.New("gone")})
+	if _, body := f.get("/status"); !strings.Contains(standingOf(t, body), link) {
+		t.Error("the mount warning offers no way to the folder setting")
+	}
+	f = newFixture(t)
+	f.s.st.Stand("news", status.Notice{Kind: status.NewsServer, Err: errors.New("refused")})
+	if _, body := f.get("/status"); strings.Contains(body, link) {
+		t.Error("the news server warning offers the folder setting")
+	}
+}
+
+// standingOf is the content of #standing.
+func standingOf(t *testing.T, body string) string {
+	t.Helper()
+	start := strings.Index(body, `<div id="standing">`)
+	end := strings.Index(body, `<div class="tiles"`)
+	if start < 0 || end < start {
+		t.Fatalf("no #standing before the tiles:\n%s", body)
+	}
+	return body[start:end]
+}
+
+func TestTheHeadlineSaysWhetherAllIsWell(t *testing.T) {
+	f := newFixture(t)
+	if _, body := f.get("/status"); !strings.Contains(standingOf(t, body), "<h1>Running smoothly.</h1>") {
+		t.Error("a calm page does not say so")
+	}
+	evs, cancel := openEvents(t, f)
+	defer cancel()
+	defer evs.close()
+	if e := evs.nextN(2)[1]; !strings.Contains(e.data, `<template data-for="standing"><h1>Running smoothly.</h1>`) {
+		t.Errorf("the calm notices fragment: %q", e.data)
+	}
+	f.s.st.Stand("mount", status.Notice{Kind: status.Mount, Folder: "/volume1/us3", Err: errors.New("gone")})
+	seen := false
+	for range 3 {
+		if e := evs.next(); e.name == "notices" {
+			if !strings.Contains(e.data, `<template data-for="standing"><h1>Status</h1>`) {
+				t.Errorf("the warning's notices fragment: %q", e.data)
+			}
+			seen = true
+			break
+		}
+	}
+	if !seen {
+		t.Error("no notices event followed the warning")
+	}
+	if _, body := f.get("/status"); !strings.Contains(standingOf(t, body), "<h1>Status</h1>") {
+		t.Error("the headline stays calm beside a warning")
 	}
 }
 

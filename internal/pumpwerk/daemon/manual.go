@@ -135,8 +135,14 @@ func (d *Service) mayAct(id string, o checkOpts) error {
 	if !o.manual || a.LastCheck.IsZero() {
 		return nil
 	}
-	if a.SegmentsMissing == 0 && a.PAR2Missing == 0 {
+	lost := a.SegmentsMissing > 0 || a.PAR2Missing > 0
+	if !lost && (a.DirThin == 0 || o.rescue) {
 		return ErrNothingMissing
+	}
+	// A copy of a thin directory segment needs neither the source nor PAR2
+	// (Spec §13.7): only the cap holds it back.
+	if !o.rescue && a.DirThin > 0 {
+		return refuseCap(a, d.Config())
 	}
 	return refuseRepair(a, d.Config(), o)
 }
@@ -152,6 +158,10 @@ func refuseRepair(a *state.Job, cfg config.Config, o checkOpts) error {
 	case !o.rescue && a.Repairable != "source":
 		return ErrNoSource
 	}
+	return refuseCap(a, cfg)
+}
+
+func refuseCap(a *state.Job, cfg config.Config) error {
 	if max := cfg.Aftercare.MaxReposts; max > 0 && a.Reposts >= max {
 		return &CapError{Reposts: a.Reposts, Max: max}
 	}

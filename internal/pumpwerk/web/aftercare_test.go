@@ -570,3 +570,30 @@ func TestTheUploadStripCountsSegmentsOnly(t *testing.T) {
 		t.Errorf("the upload strip: %s", plain)
 	}
 }
+
+// A thin directory is nothing missing yet, but the page says so in one line
+// and offers the repost, also with the source gone: a copy needs neither
+// the source nor PAR2 (Spec §13.7).
+func TestAThinDirectoryShowsALineAndTheRepost(t *testing.T) {
+	sc := careScene(t)
+	for _, a := range sc.jobs {
+		if a.ID == idFine {
+			a.Format, a.Files, a.DirThin, a.Repairable = 2, 3, 2, "par2"
+		}
+	}
+	f := newFixture(t, sc)
+	page := body(t, call(t, f.h, "GET", "/aftercare/"+idFine, nil, en...))
+	if !strings.Contains(text(page), "2 directory segments are down to one copy.") {
+		t.Error("the page does not say the directory is thin")
+	}
+	if got := strings.Join(buttons(page, idFine), " "); got != "repost check" {
+		t.Errorf("buttons %q, want \"repost check\"", got)
+	}
+	de := text(body(t, call(t, f.h, "GET", "/aftercare/"+idFine, nil, "Accept-Language", "de")))
+	if !strings.Contains(de, "2 Verzeichnissegmente sind nur noch einmal vorhanden.") {
+		t.Error("the German page does not say the directory is thin")
+	}
+	if other := text(body(t, call(t, f.h, "GET", "/aftercare/"+idRepost, nil, en...))); strings.Contains(other, "down to one copy") {
+		t.Error("an upload with both copies speaks of one")
+	}
+}

@@ -93,11 +93,11 @@ func TestNewPageTakesTheFixedLanguageElseTheBrowsers(t *testing.T) {
 
 func TestTheBarOffersLogOutOnlyBehindAPassword(t *testing.T) {
 	open := render(t, testUI(t, state{}), "one", "en")
-	if !strings.Contains(open, `class="notice-open"`) || strings.Contains(open, `action="/logout"`) {
+	if !strings.Contains(open, `notice-open"`) || strings.Contains(open, `action="/logout"`) {
 		t.Error("without a password: want the notice and no log-out button")
 	}
 	shut := render(t, testUI(t, state{protected: true}), "one", "en")
-	if strings.Contains(shut, `class="notice-open"`) || !strings.Contains(shut, `action="/logout"`) {
+	if strings.Contains(shut, `notice-open"`) || !strings.Contains(shut, `action="/logout"`) {
 		t.Error("with a password: want a log-out button and no notice")
 	}
 	if strings.Contains(render(t, testUI(t, state{protected: true}), "", "en"), `action="/logout"`) {
@@ -201,5 +201,51 @@ func TestTheNoticeNamesThisComputerWhenTheAppIsLocal(t *testing.T) {
 	}
 	if body := render(t, testUI(t, state{}), "one", "en"); !strings.Contains(body, "No password — reachable by anyone on the network") {
 		t.Errorf("an app without Local lost the network notice:\n%s", body)
+	}
+}
+
+type alertState struct{ state }
+
+func (alertState) Alert(tab string) bool { return tab == "two" }
+
+func TestTheTabCarriesTheAppsAlert(t *testing.T) {
+	r := httptest.NewRequest("GET", "/", nil)
+	tabs := testUI(t, alertState{}).NewPage(r, "one").Tabs()
+	if tabs[0].Alert || !tabs[1].Alert {
+		t.Errorf("alerts %v, %v; want only the second tab's", tabs[0].Alert, tabs[1].Alert)
+	}
+	for i, tab := range testUI(t, state{}).NewPage(r, "one").Tabs() {
+		if tab.Alert {
+			t.Errorf("tab %d carries an alert from a state without Alerts", i)
+		}
+	}
+	// A stream renders its fragments with a bare page, no frame.
+	if tabs := (&Page{Lang: "en"}).Tabs(); tabs != nil {
+		t.Errorf("a bare page has tabs %v", tabs)
+	}
+	// The login page renders the tabs too; a logged-out visitor learns
+	// nothing from them.
+	for i, tab := range testUI(t, alertState{}).NewPage(r, "").Tabs() {
+		if tab.Alert {
+			t.Errorf("tab %d carries an alert on a page without a tab", i)
+		}
+	}
+	body := render(t, testUI(t, alertState{}), "one", "en")
+	if strings.Count(body, `class="tab-dot"`) != 1 || !strings.Contains(body, "Two en<span class=\"tab-dot\"") {
+		t.Errorf("want one dot, after the second tab:\n%s", body)
+	}
+}
+
+// docs/web-design.md §4: the bar names the state in a word, the sentence
+// stands in the tooltip.
+func TestTheOpenNoticeIsAShortPill(t *testing.T) {
+	body := render(t, testUI(t, state{}), "one", "en")
+	for _, want := range []string{`class="pill pill-warning notice-open"`, ">Unprotected<", `title="No password — reachable by anyone on the network"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the open notice lacks %q", want)
+		}
+	}
+	if body := render(t, testUI(t, localState{}), "one", "en"); !strings.Contains(body, `title="No password — reachable from this computer only"`) {
+		t.Error("a local app's pill does not name this computer in its title")
 	}
 }

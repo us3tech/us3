@@ -170,3 +170,39 @@ func TestIDWithPathIsRejected(t *testing.T) {
 		}
 	}
 }
+
+// A job written before version 2 has no format and is version 1; a folder
+// job keeps its format, its file count and the entries the scan skipped.
+func TestTheFormatDefaultsToOne(t *testing.T) {
+	s := store(t)
+	old, err := s.Create("/in/film.mkv", 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(s.Dir(), old.ID+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"format"`) || strings.Contains(string(raw), `"files"`) || strings.Contains(string(raw), `"skipped"`) {
+		t.Errorf("a version 1 job writes version 2 fields: %s", raw)
+	}
+	if v := old.Version(); v != 1 {
+		t.Errorf("Version() = %d without a format, want 1", v)
+	}
+
+	folder, err := s.Create("/in/Film", 5000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder.Format, folder.Files, folder.Skipped = 2, 3, 1
+	if err := s.Write(folder); err != nil {
+		t.Fatal(err)
+	}
+	back, err := s.Read(folder.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.Version() != 2 || back.Files != 3 || back.Skipped != 1 {
+		t.Errorf("read back format %d, files %d, skipped %d", back.Format, back.Files, back.Skipped)
+	}
+}

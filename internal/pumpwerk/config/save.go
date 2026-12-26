@@ -78,6 +78,7 @@ var ranges = map[string][2]int{
 	"Watch.SettleSeconds":     {0, 86400},
 	"Aftercare.IntervalHours": {0, 8760},
 	"Aftercare.MaxReposts":    {0, 100},
+	"Upload.Format":           {1, 2},
 }
 
 var required = []string{"Server.PostHost", "Server.ReadHost", "Upload.Group", "Api.Token"}

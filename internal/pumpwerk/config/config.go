@@ -71,6 +71,10 @@ type UploadConfig struct {
 	// than turning the job down, so a small value costs time, not the job.
 	// 0 means the memory actually available decides.
 	MaxRecoveryMB int
+
+	// Format is the token version for a single file, 1 or 2; a folder is
+	// always version 2 (Spec §13).
+	Format int
 }
 
 type ApiConfig struct {
@@ -228,7 +232,7 @@ func Defaults() *Config {
 		Second: SecondConfig{Port: 563, Connections: 4, GraceHours: 24},
 		Upload: UploadConfig{
 			Group: "alt.binaries.test", From: "us3 <us3@example.invalid>",
-			BlockSize: 375, Recovery: 10, Retries: 4,
+			BlockSize: 375, Recovery: 10, Retries: 4, Format: 1,
 		},
 		Api:     ApiConfig{Bind: "0.0.0.0:8666"},
 		Watch:   WatchConfig{Mode: ModeAuto, SettleSeconds: 30},
@@ -423,6 +427,8 @@ func (c *Config) set(key, value string) error {
 		return num(&c.Upload.Retries)
 	case "Upload.MaxRecoveryMB":
 		return num(&c.Upload.MaxRecoveryMB)
+	case "Upload.Format":
+		return num(&c.Upload.Format)
 	case "Api.Bind":
 		c.Api.Bind = value
 	case "Api.Token":
@@ -508,6 +514,7 @@ var keys = []string{
 	"Second.Check", "Second.Host", "Second.Port", "Second.Connections",
 	"Second.User", "Second.Pass", "Second.Access", "Second.GraceHours",
 	"Upload.Group", "Upload.From", "Upload.BlockSize", "Upload.Recovery", "Upload.Retries", "Upload.MaxRecoveryMB",
+	"Upload.Format",
 	"Api.Bind", "Api.Token",
 	"Web.Password", "Web.Language", "Desktop.Tray",
 	"Script.Pre", "Script.Post", "Script.Notice", "Script.Timeout",
@@ -572,6 +579,8 @@ func (c *Config) Value(key string) string {
 		return n(c.Upload.Retries)
 	case "Upload.MaxRecoveryMB":
 		return n(c.Upload.MaxRecoveryMB)
+	case "Upload.Format":
+		return n(c.Upload.Format)
 	case "Api.Bind":
 		return c.Api.Bind
 	case "Api.Token":

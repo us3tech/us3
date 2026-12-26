@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"path"
 	"strings"
 
 	"golang.org/x/net/webdav"
@@ -37,12 +36,29 @@ func handler(fs *FS, prefix string) http.Handler {
 			refuseInfiniteDepth(w)
 			return
 		}
-		if r.Method == http.MethodGet || r.Method == http.MethodHead {
-			// ServeContent would otherwise sniff the first bytes, since .mkv
-			// is not in Go's table — a wrong type and a fetch for nothing.
-			if ext := path.Ext(r.URL.Path); len(ext) == 4 {
-				w.Header().Set("Content-Type", stream.MIME(strings.ToLower(ext[1:])))
+		name, prefixed := strings.CutPrefix(r.URL.Path, prefix)
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodPost, "PROPFIND":
+			if !prefixed {
+				break
 			}
+			// x/net/webdav takes every error from OpenFile for 404 and from
+			// Stat for 405, and in a PROPFIND a folder that cannot be listed
+			// fails only once the 207 is out. The directory a successful
+			// check fetched stays kept for the request behind it — unless it
+			// is evicted in between; a failed refetch then ends as a
+			// truncated 207.
+			list := r.Method == "PROPFIND" && r.Header.Get("Depth") == "1"
+			if err := fs.reachable(name, list); err != nil {
+				logFailures(r, err)
+				http.Error(w, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
+				return
+			}
+		}
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodPost:
+			// x/net/webdav serves a file's bytes for POST as well.
+			stream.FileHeaders(w.Header(), r.URL.Path)
 		}
 		dav.ServeHTTP(w, r)
 	})
@@ -110,9 +126,7 @@ func ServeEntry(w http.ResponseWriter, r *http.Request, fs *FS, name string) err
 	if !ok || fi.dir {
 		return &os.PathError{Op: "open", Path: name, Err: os.ErrNotExist}
 	}
-	// Set before ServeContent, which would otherwise read the first bytes
-	// to sniff a type — a network fetch for a HEAD.
-	w.Header().Set("Content-Type", stream.MIME(fi.ext))
+	stream.FileHeaders(w.Header(), fi.name)
 	http.ServeContent(w, r, fi.name, fi.mod, f)
 	return nil
 }

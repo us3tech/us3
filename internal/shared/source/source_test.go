@@ -609,3 +609,46 @@ func TestHighestFindsTheTopGenerationHeadKnows(t *testing.T) {
 		t.Error("a server fault came back as an answer")
 	}
 }
+
+// GetGen asks for one generation and nothing else: a check that counts the
+// copies of a segment must not have the generation search find a copy for
+// it somewhere else (Spec §13.7).
+func TestGetGenFetchesExactlyOneGeneration(t *testing.T) {
+	srv, tok, _ := serve(t, 300_000)
+	art, ok := srv.Article(tok.SegmentID(1, 0))
+	if !ok {
+		t.Fatal("segment 1 was not uploaded")
+	}
+	srv.Put(tok.SegmentID(1, 2), art)
+	c, err := srv.Dial()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	s := New(tok, c)
+
+	want, _, err := s.Get(Segment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetGen(Segment, 1, 2)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("GetGen gen 2 = %d bytes, %v; want the %d bytes of the copy", len(got), err, len(want))
+	}
+	before := len(srv.Fetched())
+	if _, err := s.GetGen(Segment, 1, 1); !IsMissing(err) {
+		t.Errorf("GetGen gen 1 = %v; want ErrMissing", err)
+	}
+	if n := len(srv.Fetched()) - before; n != 1 {
+		t.Errorf("GetGen sent %d ARTICLE requests; want exactly 1", n)
+	}
+
+	srv.Put(tok.SegmentID(1, 3), "Message-ID: x\r\n\r\nnot yenc data\r\n")
+	if _, err := s.GetGen(Segment, 1, 3); !IsMissing(err) {
+		t.Errorf("an undecodable copy = %v; want ErrMissing", err)
+	}
+	srv.FailAll(true)
+	if _, err := s.GetGen(Segment, 1, 0); err == nil || IsMissing(err) {
+		t.Errorf("a server fault = %v; want a plain error", err)
+	}
+}

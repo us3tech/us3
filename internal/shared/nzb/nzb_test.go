@@ -120,7 +120,7 @@ func TestMessageIDsMatchTheToken(t *testing.T) {
 	}
 
 	// After that, the PAR2 files, with consecutive indices.
-	geo, err := par2.NewGeometry(tok.ZipSize(), tok.BlockLen(), int(tok.Recovery), par2.DefaultTargetBlocks)
+	geo, err := par2.NewGeometry(tok.StreamSize(), tok.BlockLen(), int(tok.Recovery), par2.DefaultTargetBlocks)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,4 +191,46 @@ func ExampleWrite() {
 	//   <head>
 	//     <meta type="password">ozQ3csNcX6wgO1Mc37pkcWSRwUo75dkZVmHyoMwqQpE</meta>
 	//   </head>
+}
+
+// Spec §13.6/§13.7: a version 2 NZB names a .7z, carries the password and
+// lists only generation 0 — the second copies of the directory segments
+// stay out, a classic downloader repairs through PAR2.
+func TestNZBNamesA7zFile(t *testing.T) {
+	tok, err := token.NewV2(3_000_000, 128, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := Write(&buf, tok, Options{Group: "alt.binaries.test", Poster: "us3 <us3@example.invalid>",
+		Name: tok.ArticleName(), WithPassword: true}); err != nil {
+		t.Fatal(err)
+	}
+	var rb readback
+	if err := xml.Unmarshal(buf.Bytes(), &rb); err != nil {
+		t.Fatal(err)
+	}
+	if len(rb.Head.Meta) != 1 || rb.Head.Meta[0].Type != "password" || rb.Head.Meta[0].Value != tok.Password() {
+		t.Errorf("head %+v; want the password as <meta type=\"password\">", rb.Head.Meta)
+	}
+	name := tok.DerivedName() + ".7z"
+	if want := fmt.Sprintf("%s yEnc (1/%d)", name, tok.NSeg()); rb.Files[0].Subject != want {
+		t.Errorf("subject %q, want %q", rb.Files[0].Subject, want)
+	}
+	if len(rb.Files[0].Segments) != int(tok.NSeg()) {
+		t.Errorf("%d segments listed, want %d", len(rb.Files[0].Segments), tok.NSeg())
+	}
+	for i, s := range rb.Files[0].Segments {
+		if want := strings.Trim(tok.SegmentID(uint64(i), 0), "<>"); s.ID != want {
+			t.Errorf("segment %d is %s, want generation 0 %s", i, s.ID, want)
+		}
+	}
+	for _, f := range rb.Files[1:] {
+		if !strings.HasPrefix(f.Subject, name+".") || !strings.Contains(f.Subject, ".par2 yEnc") {
+			t.Errorf("PAR2 file %q does not belong to %s", f.Subject, name)
+		}
+	}
+	if strings.Contains(buf.String(), ".zip") {
+		t.Error("a version 2 NZB mentions a .zip")
+	}
 }

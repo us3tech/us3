@@ -10,7 +10,6 @@ import (
 
 	"golang.org/x/net/webdav"
 
-	"github.com/us3tech/us3/internal/shared/token"
 	"github.com/us3tech/us3/internal/turbine/shelf"
 	"github.com/us3tech/us3/internal/turbine/stream"
 )
@@ -45,15 +44,21 @@ func (i fileInfo) ContentType(context.Context) (string, error) {
 	return stream.MIME(i.ext), nil
 }
 
+// infoOf shows every folder at size 0, a version 2 entry too: the size of
+// its stream is no content a client could read.
 func infoOf(i shelf.Info) fileInfo {
-	return fileInfo{name: i.Name, size: i.Size, mod: i.Mod, dir: i.Dir, ext: i.Ext}
+	if i.Dir {
+		return fileInfo{name: i.Name, mod: i.Mod, dir: true}
+	}
+	return fileInfo{name: i.Name, size: i.Size, mod: i.Mod, ext: i.Ext}
 }
 
 // entryFile loads nothing until the first Read: x/net/webdav opens every
 // file a PROPFIND lists, and Seek needs only the size from the token.
 type entryFile struct {
 	fs   *FS
-	tok  token.Token
+	item shelf.Item
+	name string // the requested path, for the log; never the token (Spec §9.1)
 	info fileInfo
 	off  int64
 }
@@ -62,14 +67,14 @@ func (e *entryFile) Read(p []byte) (int, error) {
 	if e.off >= e.info.size {
 		return 0, io.EOF
 	}
-	r, err := e.fs.sh.Reader(e.tok, e.info.name)
+	r, err := e.fs.sh.ReaderAt(e.item)
 	if err != nil {
 		return 0, err
 	}
 	n, err := r.ReadAt(p, e.off)
 	e.off += int64(n)
 	if err != nil && err != io.EOF {
-		slog.Warn("entry_read_failed", "entry", e.info.name, "offset", e.off, "err", err)
+		slog.Warn("entry_read_failed", "entry", e.name, "offset", e.off, "err", err)
 	}
 	return n, err
 }
@@ -96,13 +101,27 @@ func (e *entryFile) Stat() (fs.FileInfo, error)         { return e.info, nil }
 func (e *entryFile) Write([]byte) (int, error)          { return 0, os.ErrPermission }
 func (e *entryFile) Close() error                       { return nil }
 
+// dirFile lists nothing until the first Readdir: x/net/webdav opens every
+// folder a PROPFIND lists, and a version 2 entry's list costs the network.
 type dirFile struct {
+	fs       *FS
+	item     shelf.Item
 	info     fileInfo
-	children []fs.FileInfo
+	children []fs.FileInfo // nil until listed
 	pos      int
 }
 
 func (d *dirFile) Readdir(count int) ([]fs.FileInfo, error) {
+	if d.children == nil {
+		infos, err := d.fs.sh.Children(d.item)
+		if err != nil {
+			return nil, err
+		}
+		d.children = make([]fs.FileInfo, len(infos))
+		for i, c := range infos {
+			d.children[i] = infoOf(c)
+		}
+	}
 	rest := d.children[d.pos:]
 	if count <= 0 {
 		d.pos = len(d.children)

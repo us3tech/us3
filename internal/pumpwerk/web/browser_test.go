@@ -264,6 +264,40 @@ func TestTheLanesTakePeriodAndPhaseFromTheEvent(t *testing.T) {
 	}
 }
 
+// The curve keeps one point beyond the RIGHT edge, so its rightmost point,
+// in the coordinates the viewer sees after the sliding transform, never
+// falls short of the right edge (docs/pumpwerk-header-design.md). Moved
+// here from turbine, whose status page now draws bars.
+func TestTheStripCurveReachesTheRightEdge(t *testing.T) {
+	f := newFixture(t, scene{})
+	b := browser(t)
+	b.Open(f.srv.URL + "/settings")
+	b.WaitFor(`window.uiCurve`)
+	var rightEdges []float64
+	b.Eval(`(async () => {
+		const line = document.querySelector("#curve-line");
+		const g = document.querySelector("#curve-g");
+		const rightmost = () => {
+			const m = /translate\(([-\d.]+)/.exec(g.getAttribute("transform") || "translate(0");
+			const tx = m ? parseFloat(m[1]) : 0;
+			let maxX = -Infinity;
+			for (let s = 0, n = line.getTotalLength(); s <= n; s += 5) maxX = Math.max(maxX, line.getPointAtLength(s).x + tx);
+			return maxX;
+		};
+		const out = [];
+		for (let i = 0; i < 6; i++) {
+			out.push(rightmost());
+			await new Promise(r => setTimeout(r, 150));
+		}
+		return out;
+	})()`, &rightEdges)
+	for _, x := range rightEdges {
+		if x < 300-0.5 {
+			t.Errorf("the curve's right end at x=%.2f, want at least %.1f", x, 300-0.5)
+		}
+	}
+}
+
 func TestTheStripCurveNeverOvershoots(t *testing.T) {
 	f := newFixture(t, scene{})
 	b := browser(t)
@@ -362,5 +396,36 @@ func TestACardErrorFurtherDownIsScrolledIntoView(t *testing.T) {
 	b.WaitFor(`document.querySelector('[data-error="denied"]') !== null`)
 	if !b.Truth(`(() => { const r = document.querySelector('[data-error="denied"]').getBoundingClientRect(); return scrollY > 0 && r.top >= 0 && r.bottom <= innerHeight })()`) {
 		t.Error("the card's error is not in view after the page came back")
+	}
+}
+
+// docs/web-design.md §2.7: every text reads at 4.5:1 or better, on paper
+// and dimmed alike, the error states included.
+func TestEveryTextIsReadableInBothSchemes(t *testing.T) {
+	f := newFixture(t, busy(t))
+	f.running(3)
+	f.settled(7)
+	f.news.RejectAuth(481, "Authentication failed")
+	b := browser(t)
+	for _, scheme := range []string{"light", "dark"} {
+		b.Scheme(scheme)
+		check := func(page string) {
+			t.Helper()
+			b.WaitFor(browsertest.FontsLoaded)
+			if bad := b.LowContrast(); bad != "" {
+				t.Errorf("%s (%s): below 4.5:1\n%s", page, scheme, bad)
+			}
+		}
+		for _, page := range []string{"/", "/source", "/aftercare", "/aftercare/all", "/aftercare/" + idSintel, "/settings"} {
+			b.Open(f.srv.URL + page)
+			check(page)
+		}
+		b.Click(`#server button[value="test"]`)
+		b.WaitFor(`document.querySelector('#server [data-answer="login"]')`)
+		check("/settings, a failed test")
+		b.Fill(`#server input[name="port"]`, "0")
+		b.Click(`#server button[value="test"]`)
+		b.WaitFor(`document.querySelector('#server [data-error="invalid"]')`)
+		check("/settings, a refused form")
 	}
 }

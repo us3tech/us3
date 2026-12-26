@@ -1,0 +1,16 @@
+{{define "folder"}}{{template "ui-top" .}}
+<p class="muted"><a href="/">{{.T "Library"}}</a>{{range .Data.Crumbs}} / <a href="/library/browse?path={{.Path}}">{{.Name}}</a>{{end}}</p>
+<h1>{{.Data.Name}}</h1>
+<section data-library data-copied="{{.T "Copied"}}" data-failed="{{.T "Copying failed"}}" data-play-failed="{{.T "Playing failed"}}">
+<div class="card list">
+  {{if .Data.Items}}<ul class="tree">{{range .Data.Items}}{{if .Dir}}<li class="entry"><div class="meta"><a class="name" href="/library/browse?path={{.Path}}">{{.Name}}</a></div></li>
+{{else}}<li class="entry" data-path="{{.Path}}"><div class="meta"><span class="name">{{.Name}}</span><span class="size num">{{.Size}}</span></div>
+<div class="actions">{{if and $.Data.DAV .Playable}}<a class="btn btn-ink" href="/library/play.m3u?path={{.Path}}" data-play="{{.Path}}" aria-label="{{$.T "Play"}}" title="{{$.T "Play"}}">{{template "ui-icon-play"}}{{$.T "Play"}}</a>
+{{end}}{{if $.Data.DAV}}<details class="menu" data-copymenu hidden><summary class="btn btn-ghost" aria-haspopup="menu" aria-label="{{$.T "Copy"}}" title="{{$.T "Copy"}}"><span data-icon>{{template "ui-icon-copy"}}</span><span data-done hidden>{{template "ui-icon-check"}}</span></summary>
+<ul class="menu-list"><li><button class="menu-item" type="button" data-copy-dav="{{.Path}}">{{$.T "Stream link"}}<small>{{$.T "For VLC, IINA or Plex"}}</small></button></li></ul></details>{{end}}</div></li>
+{{end}}{{end}}</ul>
+  {{else if not .Error}}<p class="muted">{{.T "This folder is empty."}}</p>{{end}}
+</div>
+{{if .Data.DAV}}{{template "player" .}}{{end}}
+</section>
+{{template "ui-bottom" .}}{{end}}

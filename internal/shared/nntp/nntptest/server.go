@@ -144,6 +144,15 @@ func (s *Server) Has(id string) bool {
 	return ok
 }
 
+// Article returns what the server holds under id, as Put stored it; empty
+// for an ID Add recorded without a body.
+func (s *Server) Article(id string) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.have[id]
+	return a, ok
+}
+
 // Remove forgets the IDs entirely, ghosts included.
 func (s *Server) Remove(ids ...string) {
 	s.mu.Lock()

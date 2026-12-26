@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pmpwrk</title>
-<link rel="preload" href="/static/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/Manrope-Variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/ui.css">
 <link rel="stylesheet" href="/static/pumpwerk.css">
@@ -20,8 +20,10 @@
     <a href="/aftercare" aria-current="page">Aftercare</a>
     <a href="/settings">Settings</a>
   </nav>
-  <a class="notice-open" href="/settings#protection">No password — reachable from this computer only</a>
+  <div class="bar-end">
+  <a class="pill pill-warning notice-open" href="/settings#protection" title="No password — reachable from this computer only"><svg class="icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>Unprotected</a>
   
+  </div>
 </header>
 <section class="strip" id="strip" data-strip data-from="/aftercare" aria-label="Upload control">
   <div class="strip-state" id="strip-state" data-strip-part>

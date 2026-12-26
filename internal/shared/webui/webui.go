@@ -54,6 +54,7 @@ type Tab struct {
 type TabView struct {
 	Href, Label string
 	Current     bool
+	Alert       bool // the bar puts a dot after the label
 }
 
 // State is what a page asks the app (docs/shared-webui-design.md §3).
@@ -66,6 +67,10 @@ type State interface {
 // address only says so, and the bar's notice names this computer instead
 // of the network (docs/pumpwerk-ui-design.md §6).
 type Local interface{ Local() bool }
+
+// Alerts is what a State may add: a tab with something to look at gets a
+// dot in the bar, asked once as the page is drawn (docs/web-design.md §4).
+type Alerts interface{ Alert(tab string) bool }
 
 // Page is what every template gets. T and Tf are methods so templates can
 // say {{.T "…"}} — the form the catalog test finds (internal/shared/i18n).
@@ -83,6 +88,9 @@ type Page struct {
 	// Strip is what the app puts between the bar and the page, already
 	// rendered: pmpwrk's header strip (docs/pumpwerk-header-design.md §4).
 	Strip template.HTML
+	// alerts holds, per Tab.Key, what Alerts answered in NewPage; nil on a
+	// stream's bare fragment page and on a page without a tab.
+	alerts map[string]bool
 }
 
 // Card hands a shared card its page and its data:
@@ -192,7 +200,7 @@ func (p *Page) Tabs() []TabView {
 	}
 	out := make([]TabView, len(p.Frame.Tabs))
 	for i, t := range p.Frame.Tabs {
-		out[i] = TabView{Href: t.Href, Label: t.Label(p.Lang), Current: t.Key == p.Tab}
+		out[i] = TabView{Href: t.Href, Label: t.Label(p.Lang), Current: t.Key == p.Tab, Alert: p.alerts[t.Key]}
 	}
 	return out
 }
@@ -208,6 +216,14 @@ func (u *UI) NewPage(r *http.Request, tab string) *Page {
 	p := &Page{Frame: &u.frame, Lang: lang, Tab: tab, Open: !protected, Protected: protected}
 	if l, ok := u.state.(Local); ok {
 		p.Local = l.Local()
+	}
+	// Without a tab the page is the login, the quit page or an error: what
+	// needs attention is not for a visitor who may not be logged in.
+	if a, ok := u.state.(Alerts); ok && tab != "" {
+		p.alerts = make(map[string]bool, len(u.frame.Tabs))
+		for _, t := range u.frame.Tabs {
+			p.alerts[t.Key] = a.Alert(t.Key)
+		}
 	}
 	return p
 }

@@ -3,6 +3,8 @@
 package mount
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,6 +13,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/hanwen/go-fuse/v2/fs"
+	"github.com/hanwen/go-fuse/v2/fuse"
 
 	"github.com/us3tech/us3/internal/shared/nntp"
 	"github.com/us3tech/us3/internal/shared/nntp/nntptest"
@@ -275,4 +280,172 @@ func TestMissingLibraryIsAnEmptyMount(t *testing.T) {
 		_, err := os.Stat(filepath.Join(f.dir, "First.mkv"))
 		return err == nil
 	})
+}
+
+// archiveRoot is the root of a library holding the version 2 entry "Film",
+// on a node tree without a kernel behind it.
+func archiveRoot(t *testing.T) (*dirNode, map[string][]byte, *nntptest.Server, token.Token) {
+	t.Helper()
+	news, err := nntptest.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { news.Close() })
+	files := map[string][]byte{
+		"film.mkv":    sourcetest.Data(300_000, 7),
+		"film.nfo":    []byte("A film.\n"),
+		"Subs/de.srt": []byte("1\n00:00:01,000 --> 00:00:02,000\nHallo\n"),
+		"Subs/en.srt": []byte("1\n00:00:01,000 --> 00:00:02,000\nHello\n"),
+	}
+	film := sourcetest.UploadV2(t, news, files, []string{"Extras"})
+	libPath := filepath.Join(t.TempDir(), "library")
+	writeLibrary(t, libPath, library.Link{Title: "Film", Token: film})
+	p := pool.New(news.Dial, 4, time.Minute)
+	t.Cleanup(func() { p.Close() })
+	root := &dirNode{sh: shelf.New(library.Open(libPath), shelf.Pooled(p, 0))}
+	fs.NewNodeFS(root, &fs.Options{})
+	return root, files, news, film
+}
+
+func lookup(t *testing.T, d *dirNode, name string) (*fs.Inode, fuse.EntryOut) {
+	t.Helper()
+	var out fuse.EntryOut
+	in, errno := d.Lookup(context.Background(), name, &out)
+	if errno != 0 {
+		t.Fatalf("Lookup(%s/%s): %v", d.path, name, errno)
+	}
+	return in, out
+}
+
+func readdir(t *testing.T, d *dirNode) []fuse.DirEntry {
+	t.Helper()
+	ds, errno := d.Readdir(context.Background())
+	if errno != 0 {
+		t.Fatalf("Readdir(%s): %v", d.path, errno)
+	}
+	var out []fuse.DirEntry
+	for ds.HasNext() {
+		e, errno := ds.Next()
+		if errno != 0 {
+			t.Fatal(errno)
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+func TestLookupInsideAnArchive(t *testing.T) {
+	root, files, _, film := archiveRoot(t)
+	in, out := lookup(t, root, "Film")
+	if out.Attr.Mode != syscall.S_IFDIR|0o555 || out.Attr.Size != 0 {
+		t.Errorf("Film: mode %o, size %d; want a folder of size 0", out.Attr.Mode, out.Attr.Size)
+	}
+	if out.Attr.Mtime != uint64(film.Created) {
+		t.Errorf("Film: time %d, want the token's %d", out.Attr.Mtime, film.Created)
+	}
+	filmDir := in.Operations().(*dirNode)
+	var names []string
+	for _, e := range readdir(t, filmDir) {
+		names = append(names, e.Name)
+	}
+	if strings.Join(names, ",") != "Extras,Subs,film.mkv,film.nfo" {
+		t.Errorf("Film lists %v", names)
+	}
+
+	in, out = lookup(t, filmDir, "Subs")
+	if out.Attr.Mode != syscall.S_IFDIR|0o555 {
+		t.Errorf("Subs: mode %o", out.Attr.Mode)
+	}
+	_, out = lookup(t, in.Operations().(*dirNode), "de.srt")
+	if out.Attr.Mode != syscall.S_IFREG|0o444 || out.Attr.Size != uint64(len(files["Subs/de.srt"])) || out.Attr.Mtime != uint64(film.Created) {
+		t.Errorf("de.srt: mode %o, size %d, time %d", out.Attr.Mode, out.Attr.Size, out.Attr.Mtime)
+	}
+	var none fuse.EntryOut
+	if _, errno := filmDir.Lookup(context.Background(), "nope.txt", &none); errno != syscall.ENOENT {
+		t.Errorf("Lookup(Film/nope.txt): %v, want ENOENT", errno)
+	}
+}
+
+func TestInodesDifferWithinAnArchive(t *testing.T) {
+	root, _, _, _ := archiveRoot(t)
+	in, _ := lookup(t, root, "Film")
+	filmDir := in.Operations().(*dirNode)
+	seen := map[uint64]string{}
+	for _, e := range readdir(t, filmDir) {
+		child, _ := lookup(t, filmDir, e.Name)
+		ino := child.StableAttr().Ino
+		if ino != e.Ino {
+			t.Errorf("%s: Readdir says inode %d, Lookup %d", e.Name, e.Ino, ino)
+		}
+		if other, ok := seen[ino]; ok {
+			t.Errorf("%s and %s share inode %d", e.Name, other, ino)
+		}
+		seen[ino] = e.Name
+	}
+	if len(seen) != 4 {
+		t.Errorf("saw %d inodes, want 4", len(seen))
+	}
+}
+
+func TestReadInsideAnArchive(t *testing.T) {
+	root, files, news, film := archiveRoot(t)
+	in, _ := lookup(t, root, "Film")
+	filmDir := in.Operations().(*dirNode)
+	file, _ := lookup(t, filmDir, "film.mkv")
+	fn := file.Operations().(*fileNode)
+	dest := make([]byte, 5000)
+	res, errno := fn.Read(context.Background(), nil, dest, 1000)
+	if errno != 0 {
+		t.Fatalf("Read: %v", errno)
+	}
+	got, _ := res.Bytes(nil)
+	if !bytes.Equal(got, files["film.mkv"][1000:6000]) {
+		t.Error("bytes read inside the archive differ")
+	}
+
+	// A directory that cannot be fetched is an I/O error, not a missing
+	// file, and it is not remembered (Spec §13.8).
+	root, _, news, film = archiveRoot(t)
+	id := film.SegmentID(0, 0)
+	art, _ := news.Article(id)
+	news.Remove(id)
+	in, _ = lookup(t, root, "Film")
+	filmDir = in.Operations().(*dirNode)
+	var out fuse.EntryOut
+	if _, errno := filmDir.Lookup(context.Background(), "film.mkv", &out); errno != syscall.EIO {
+		t.Errorf("Lookup without the directory: %v, want EIO", errno)
+	}
+	if _, errno := filmDir.Readdir(context.Background()); errno != syscall.EIO {
+		t.Errorf("Readdir without the directory: %v, want EIO", errno)
+	}
+	news.Put(id, art)
+	lookup(t, filmDir, "film.mkv")
+	if got := readdir(t, filmDir); len(got) != 4 {
+		t.Errorf("Readdir after the repair lists %v, want the 4 children", got)
+	}
+}
+
+// The library keeps a folder's nodes sorted by name, so an order that
+// differs from it can only be built by hand.
+func TestLibraryTokensPairByName(t *testing.T) {
+	a, err := token.New(1000, 128, "mkv", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := token.New(2000, 128, "mkv", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := &library.Node{Name: "Series", Children: []*library.Node{
+		{Name: "b.mkv", Entry: &library.Entry{Link: library.Link{Title: "Series/b", Token: b}}},
+		{Name: "Sub"},
+		{Name: "a.mkv", Entry: &library.Entry{Link: library.Link{Title: "Series/a", Token: a}}},
+	}}
+	got := libraryTokens(shelf.Item{Info: shelf.Info{Dir: true}, Node: folder})
+	if len(got) != 2 || got["a.mkv"].String() != a.String() || got["b.mkv"].String() != b.String() {
+		t.Errorf("libraryTokens paired the files wrongly: %d entries", len(got))
+	}
+	if libraryTokens(shelf.Item{Info: shelf.Info{Dir: true}, Token: a, Inner: "Subs"}) != nil {
+		t.Error("a folder inside an archive has library tokens")
+	}
 }

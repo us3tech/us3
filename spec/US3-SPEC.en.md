@@ -2,6 +2,9 @@
 
 **Version 1 — Draft, 2026-09-06** (revision 2: section 7 rewritten)
 
+**Version 2 — 2026-12-12:** section 13 (a folder as a 7z stream); writing is
+implemented in pmpwrk, reading in turbine. Section 13.11 is still a draft.
+
 US3 defines a format for storing a single media file on Usenet as an
 AES-256-encrypted, 7-Zip-compatible ZIP stream, such that it is
 
@@ -767,6 +770,9 @@ Which interface the job arrives through — for instance one that presents
 itself to a media manager as a download client — is outside this
 specification. Measured in `docs/spike-legacy-intake.md`.
 
+This section describes the takeover as version 1. An implementation
+that writes version 2 takes over per section 13.11.
+
 ### 12.1 Acceptance
 
 An archive's password is found in the NZB as `<meta type="password">` in
@@ -898,3 +904,398 @@ If the takeover fails after posting has begun, the posted articles remain;
 they cannot be withdrawn. Without the token they are ciphertext no one can
 find. The poster SHOULD discard the token and MUST NOT list it as a
 finished upload.
+
+---
+
+## 13. Version 2: a folder as a 7z stream
+
+**As of 2026-12-12.** Writing is implemented in pmpwrk, reading in
+turbine; section 13.11 is still a draft. Sections 1 to 12 describe
+version 1 and apply to it unchanged. Measured in `docs/spike-7z.md`.
+
+Version 1 stores exactly one file, and its name inside the ZIP is
+plaintext. Version 2 stores **a folder** — a film with subtitles and NFO,
+a season, an audiobook of hundreds of files — and encrypts the names too.
+The container is a **7z archive**: method Copy with 7zAES, one folder per
+file, encrypted header. A single file is, in version 2, a folder with one
+entry; there is no ZIP in version 2.
+
+The versions stand side by side: whoever supports version 1 reads the ZIP
+stream of section 4, whoever supports version 2 reads the 7z stream of
+this section. The version byte in the token decides.
+
+What is not named here applies as in version 1: key derivation through
+`K` (section 2.1), message IDs (3), chunking and posting (5), generations
+(6), PAR2 (7), NZBLNK (11).
+
+### 13.1 Token
+
+The blob keeps the length and layout of section 1.1. Three fields change:
+
+| Offset | Length | Field       | In version 2 |
+|-------:|-------:|-------------|--------------|
+| 0      | 1      | version     | `2` |
+| 33     | 8      | stream size | uint64 LE: length of the 7z stream in bytes (`streamSize`, 13.5) — no longer the size of a file |
+| 47     | 3      | reserved    | three zero bytes; a reader MUST reject any other token |
+
+The size is fixed before the first content byte is read (13.5), so the
+token is known before the upload, as in version 1.
+
+The token no longer describes the content: how many files the folder has
+and what they are called is stated only in the encrypted header of the
+archive. There is no extension in the token; a file's MIME type follows
+from its name in the archive.
+
+### 13.2 Derivations
+
+In addition to the table in section 2.2, with the same `H`:
+
+| Purpose             | Context (ASCII, exact bytes) | Result |
+|---------------------|------------------------------|--------|
+| 7zAES salt          | `us3/salt`                   | first 16 bytes |
+| IV of file `k`      | `us3/iv` ‖ LE64(k)           | first 16 bytes |
+| IV of the header    | `us3/hiv`                    | first 16 bytes |
+
+`k` counts the files **with content** in the order of the archive (13.3),
+from 0. Password, message IDs and article name are derived as in
+version 1; because `K` contains the version, every value differs from
+those of a v1 token with the same seed.
+
+The AES key follows the 7zAES rule with `2^19` rounds:
+
+```
+key = SHA-256( concatenated for c = 0 … 2^19 − 1:
+               salt ‖ UTF-16LE(password) ‖ LE64(c) )
+```
+
+One key serves the whole archive. The reader computes it without network
+access. The round count is 7-Zip's default; with 256 bits of entropy in
+the password it adds nothing to security and costs a fraction of a second
+once per archive.
+
+### 13.3 Entries
+
+An entry is a **regular file** or an **empty directory**. Non-empty
+directories get no entry of their own; they follow from the paths. A
+writer does not take symbolic links and special files, and reports that.
+It MAY also leave out hidden names (names beginning with a dot), and
+SHOULD report what it left out: such names are leftovers of file managers
+and copy tools. A writer SHOULD NOT upload a folder while it holds an
+unfinished file.
+
+- **Path:** relative to the uploaded folder, which itself is not part of
+  the path; levels separated by `/`, Unicode in normal form NFC. No empty
+  level, no `.` or `..`, no leading `/`, no `\`, no control character
+  (U+0000 to U+001F, U+007F to U+009F); no level is longer than 255 bytes
+  in UTF-8. File systems and WebDAV clients do not take such names, and
+  the folder could be neither mounted nor unpacked. A writer MUST
+  reject a folder in which two entries have the same path after
+  normalization, and SHOULD reject one in which two entries, or an entry
+  and a level of another path, differ only in case. A reader MUST reject
+  an archive that breaks the path rules of this item, has two entries with
+  the same path or does not follow the order of the next item, before a
+  path enters a file name; the rule on case does not bind it.
+- **Order:** ascending by size, ties by the UTF-8 bytes of the path; an
+  empty directory counts with size 0. Small files — subtitles, NFO — thus
+  lie at the front and arrive with the first article.
+- **At least one** file with content. At most 65,535 entries. The header
+  (13.4) is at most 64 MiB long (`hLen ≤ 67,108,864`); a writer MUST
+  reject a folder whose header would be longer.
+- **No timestamps, no attributes.** A file's modification time can change
+  without its content doing so; if it were in the archive, a segment
+  could no longer be reposted byte-identically afterwards (section 9.1,
+  rule 2). Unpacked files carry the time of unpacking.
+
+A single file is stored as a folder with that one entry; its path is its
+file name.
+
+### 13.4 Stream layout
+
+```
+[start header]                        32 bytes, plaintext
+[file 0:  AES-256-CBC]                pad16(size_0) bytes
+[file 1:  AES-256-CBC]                pad16(size_1) bytes
+ …
+[header:  AES-256-CBC]                pad16(hLen) bytes
+[pointer]                             ptrLen bytes, plaintext
+```
+
+`pad16(x)` rounds up to the next multiple of 16. Every file and the
+header are padded to 16 with zero bytes and encrypted in AES-256-CBC with
+the archive key and their own IV (13.2). Empty files and directories
+occupy no bytes in the stream.
+
+The start header is 32 bytes long and every part after it a multiple of
+16: as in version 1, article and AES block boundaries coincide
+(section 1.2, block size).
+
+**Numbers** (`N(v)`) are encoded as in 7z and MUST have the shortest
+form: for the smallest `e` from 0 to 7 with `v < 2^(7·(e+1))`, the first
+byte is `((0xFF << (8−e)) & 0xFF) | (v >> 8e)`, followed by the lower `e`
+bytes of `v` in little endian; larger values are `0xFF` and eight bytes.
+A value below 128 is therefore one byte.
+
+**Start header:**
+
+```
+37 7A BC AF 27 1C        signature
+00 04                    format version
+CRC-32 (LE)              over the following 20 bytes
+LE64(dataLen + pad16(hLen))   distance of the pointer from byte 32
+LE64(ptrLen)
+CRC-32 (LE)              over the pointer
+```
+
+**Folder** — 41 bytes, one coder 7zAES with 16 bytes of salt and 16 bytes
+of IV:
+
+```
+folder(iv) = 01 24 06 F1 07 01 22 D3 FF ‖ salt ‖ iv
+```
+
+**Header** (before encryption), with `n` files with content and `m`
+entries:
+
+```
+01                                     header
+04                                     streams
+  06  N(0)  N(n)                       pack info
+  09  n × N(pad16(size_k))
+  00
+  07  0B  N(n)  00                     folders
+      n × folder(IV_k)
+  0C  n × N(size_k)                    unpacked sizes
+  0A  01  n × CRC-32(file k) (LE)      checksums over the plaintext
+  00
+  08  00                               SubStreamsInfo, empty
+  00
+05  N(m)                               entries
+  0E  N(len)  bit vector               entries without a stream  ┐ only if
+  0F  N(len)  bit vector               of those: empty files     ┘ there are any
+  11  N(len)  00  names                UTF-16LE, each ended by 00 00
+  00
+00
+```
+
+Bit vectors run from the most significant bit and are padded to whole
+bytes with zeros. The vector under `0E` has one bit per entry, the one
+under `0F` one per entry without a stream; there 1 stands for an empty
+file, 0 for a directory. `len` is the length of the data that follows in
+bytes, for the names including the `00` byte before them.
+
+**Pointer** (in 7z: the *encoded header*):
+
+```
+17
+06  N(dataLen)  01
+09  N(pad16(hLen))
+00
+07  0B  01  00  folder(IV_header)
+0C  N(hLen)
+00
+00
+```
+
+Binding rules:
+
+- The stream contains nothing but what is named here: no timestamps, no
+  attributes, no archive properties, no padding fields, no compression,
+  no folder with more than one file.
+- **The pointer MUST NOT carry a checksum over the header.** The header
+  contains the files' CRCs; a checksum over it would make the pointer
+  and, through its CRC, the start header depend on the content, and
+  segment 0 could only be written after the last byte of the source.
+  7-Zip opens an archive without it.
+- A writer MUST abort when a file, while being read, has a different
+  length than at the inventory. The layout is fixed by then and partly
+  posted.
+- The empty SubStreamsInfo (`08 00`) is required: without it 7-Zip does
+  not check the files' CRCs, and a damaged or wrongly decrypted file
+  would be extracted without an error (measured with `7zz`).
+
+### 13.5 Size formula
+
+```
+dataLen    = Σ pad16(size_k)                    over all files with content
+hLen       = length of the header per 13.4
+ptrLen     = 53 + |N(dataLen)| + |N(pad16(hLen))| + |N(hLen)|
+streamSize = 32 + dataLen + pad16(hLen) + ptrLen
+nSeg       = ⌈ streamSize / blockLen ⌉
+fileOff(k) = 32 + Σ pad16(size_j)  for j < k    # stream offset of file k
+```
+
+`|N(v)|` is the length of the encoding of `v`. All sizes depend only on
+paths and file sizes. **Start header and pointer are therefore fixed
+before the first file is opened**; only the ciphertexts and the CRCs in
+the header depend on the content, and those lie behind the data. The pass
+of version 1 remains: every file is read once, every article posted once,
+PAR2 computes alongside.
+
+### 13.6 Posting, PAR2, NZB
+
+- The file name in the yEnc header, in the PAR2 set and in the legacy
+  export is the derived article name plus **`.7z`**.
+- PAR2 runs over the 7z stream of length `streamSize`; section 7 applies
+  with `streamSize` in place of `zipSize`. The file ID needs the first
+  16,384 bytes of the stream (7.3) — the start header and the beginning
+  of the data, known as early as in version 1.
+- An NZB names the file `<name>.7z` and MAY carry the password as
+  `<meta type="password">`. A classic downloader then verifies, repairs
+  and unpacks unattended (measured with SABnzbd and NZBGet).
+
+### 13.7 Directory segments in two generations
+
+**Directory segments** are segment 0 and every segment that carries bytes
+of the header or the pointer — that is, all segments from
+`(32 + dataLen) div blockLen` on. Without them the folder cannot be
+opened (13.9).
+
+- A writer MUST post every directory segment **twice** in the initial
+  upload: under `gen = 0` and under `gen = 1`, with byte-identical
+  content. All other segments and the PAR2 stream start with `gen = 0`
+  alone, as in section 6.
+- Nothing changes for the reader: the generation search of section 6
+  finds the second copy when the first is missing.
+- A health check SHOULD check both copies of a directory segment and
+  replace a lost one under the next free generation. For a directory
+  segment the next free generation is never below 2: the first upload
+  used `gen = 0` and `gen = 1`, and a peer may still hold the article
+  even if the server checked no longer knows it (section 6). As long as
+  one copy is readable, its content suffices for that — neither the
+  source nor PAR2 is needed.
+- An NZB still names only `gen = 0`. A classic downloader fetches
+  everything anyway and repairs through PAR2.
+
+### 13.8 Reader
+
+1. Parse the token, check CRC and version, form `K`; compute password,
+   salt and key locally. `nSeg` from `streamSize`.
+2. Fetch **segment 0 and the last segment**, in parallel. Check the start
+   header: signature, CRC, and `32 + distance + ptrLen = streamSize`.
+3. Read the pointer, check its CRC. It MUST have exactly the shape of
+   13.4 and name the salt, round count and header IV of 13.2; otherwise
+   the archive is not what the token describes, and is rejected. If it
+   names a header longer than 64 MiB (13.3), the reader MUST reject it
+   before fetching the header.
+4. Fetch the header — it lies immediately before the pointer, across more
+   than one segment when there are many entries —, decrypt and read it.
+   The reader MUST treat it as untrusted input: check every length
+   against `hLen`, require the shape of 13.4, check the paths per 13.3 —
+   including that the entries are in the order of 13.3 and that no entry
+   is also a level of another path —, and require
+   `Σ pad16(size_k) = dataLen`. A wrong password shows only
+   here; 7z has no check value.
+5. The listing is now complete; `fileOff(k)` follows from 13.5. A reader
+   SHOULD keep it per token — a token fixes it for good. Where it is
+   kept is up to the implementation; the reference implementation keeps
+   it in memory, not on disk.
+6. Range request `[a, b]` on file `k`:
+
+   ```
+   b0  = a div 16
+   c0  = fileOff(k) + 16·b0              # first cipher block needed
+   iv  = b0 = 0 ?  IV_k  :  stream[c0 − 16, c0)
+   ```
+
+   Fetch stream bytes `[c0, fileOff(k) + 16·(b div 16 + 1))`, decrypt in
+   CBC with `iv`, cut to `[a, b]`. The preceding block costs a further
+   article only when `c0` lies on a segment boundary.
+7. Read-ahead and cache as in section 8, item 6.
+8. Legacy export as in section 8, item 7, as `<name>.7z`.
+
+A reader offers a v2 token as a **directory**, even when it has only one
+entry. With NZBLNK (section 11), `t` is the name of that directory; no
+extension is appended, and rule 4 of section 9.1 gives way to the
+`reserved` field (13.1).
+
+### 13.9 Gaps
+
+Section 8.1 applies to the data of the files with one difference: CBC
+carries an error one block further. If a reader fills a lost segment with
+zeros, the first 16 bytes of the following segment are unusable as well.
+
+There is no filling for start header, header and pointer. A segment that
+carries any byte of them is not filled as a whole, the file data in it
+included. Start header and pointer are derivable from the listing, the
+header is not: it carries names and checksums. If a directory segment is missing in every
+generation, the folder cannot be opened until it is repaired.
+
+### 13.10 Deliberate trade-offs
+
+- **The directory is stored twice, the rest is not** (13.7). A lost data
+  article is a hole in the film; a lost directory segment would be a
+  folder that cannot be opened. PAR2 does not help a streaming reader
+  there, because repair takes the whole stream (7.5). The second copy
+  uses the generations that exist anyway and costs two to a few
+  articles. It protects against the loss of single articles, not against
+  a failure that hits both copies — both are posted at the same time
+  with the same provider. For these segments one generation fewer
+  remains up to `MAX_GEN`.
+- **The order follows size, not name** (13.3). The chapters of an
+  audiobook or the episodes of a season therefore do not lie one after
+  another in the stream, and a read-ahead past the end of a file does not
+  reach the next episode. A two-step rule — small files first, the rest
+  by path — would have fixed that and was rejected for simplicity.
+- **Two articles before the first byte.** Version 1 serves from the token
+  alone; version 2 needs the listing. That is the price for a token of
+  unchanged length and a folder of any number of entries.
+- **No check value for the password and no checksum over the header**
+  (13.4). A damaged or foreign header shows only when it is read, hence
+  the checks in 13.8, item 4.
+- **Plaintext fingerprint:** segment 0 begins with the 7z signature, the
+  last segment ends with the pointer, which names salt and header IV.
+  Both values are unique per upload and link no two articles. Names,
+  sizes and the number of files are not visible; only the total size is.
+- **One seed = one upload** (section 9.1, rule 1) applies unchanged.
+  Under the same key and IV, CBC would reveal common beginnings of two
+  plaintexts.
+
+### 13.11 Taking over classic uploads (draft)
+
+**Draft.** This section is not implemented yet.
+
+A takeover per section 12 produces **version 2** and takes **all** files
+of the archive along, not only the largest. Section 12 applies with these
+differences:
+
+**Acceptance (on 12.1).** The folder's entries are the files and empty
+directories of the archive, with their paths from the file headers. The
+paths are subject to 13.3; a poster normalizes them and MUST reject an
+archive whose paths then break a rule. The conditions of 12.1 hold for
+**every** file: if one is compressed, if the archive is solid, or if a
+file lacks its unpacked size, the poster MUST reject the archive.
+Silently leaving files out would yield a folder that looks complete and
+is not. For an upload without an archive, the files of the NZB
+themselves are the entries, without the PAR2 files.
+
+**All headers before the token.** `streamSize` depends on the paths and
+sizes of all entries (13.5). The poster MUST therefore read the headers
+of **all** files before acceptance, not only the first. In RAR every file
+header stands before the data of its file; the poster follows them from
+header to header and fetches about one article per file for that. It MAY
+read a quick-open record at the end of the archive instead, if there is
+one. Only then are token and layout fixed; both stay the same for all
+passes of the takeover.
+
+**Offset mapping (on 12.2).** Every file is a contiguous range of its own
+in the packed stream and, in encrypted archives, a CBC stream of its own
+with the IV from its header. 12.2 applies per file.
+
+**Order of the pass (on 12.4).** The 7z stream orders the files per 13.3,
+the archive orders them differently. The poster therefore reads the files
+in the order of the 7z stream and jumps within the archive to do so;
+within a file it reads continuously. Every byte of a file is still loaded
+once and posted once.
+
+**Repair sums (on 12.4 and 12.5).** The sums `A_r` do not depend on the
+reading order. They do cover the whole slices of the foreign set, and so
+also bytes that belong to no file — headers and RAR's own recovery
+records. With known gaps the poster loads these bytes in addition. The
+upload halts at the first byte of the **7z stream** that lies in a gap;
+the download completes the sums over the rest of the archive, and the
+upload resumes at the halt. Posting on across the gap is not possible
+here either: the file's CRC and its CBC stream need every byte in order,
+the PAR2 set of the new upload every byte.
+
+The result is an ordinary v2 upload, with the directory segments in two
+generations (13.7).

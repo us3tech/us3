@@ -6,7 +6,7 @@ import (
 )
 
 // CurveView is a throughput curve as the page draws it before its script
-// takes over, or without one (docs/web-design.md §5.3).
+// takes over, or without one (docs/pumpwerk-header-design.md §3).
 type CurveView struct {
 	Samples    string // bytes per second, comma-separated, for the script
 	Line, Area string // straight segments
@@ -18,10 +18,10 @@ const (
 	curveH = 56
 )
 
-// curveScale is the top of the curve's box: a little above the peak, and
-// never below 1 MB/s so an idle stretch does not magnify noise. ui.js
-// uses the same rule.
-func curveScale(values []int64) float64 {
+// CurveScale is the top of the curve's box, and of turbine's bars: a
+// little above the peak, and never below 1 MB/s so an idle stretch does
+// not magnify noise. ui.js uses the same rule.
+func CurveScale(values []int64) float64 {
 	peak := int64(0)
 	for _, v := range values {
 		peak = max(peak, v)
@@ -35,7 +35,7 @@ func curvePath(values []int64) (line, area string) {
 	if len(values) < 2 {
 		return "", ""
 	}
-	scale := curveScale(values)
+	scale := CurveScale(values)
 	step := float64(curveW) / float64(len(values)-1)
 	var b strings.Builder
 	for i, v := range values {

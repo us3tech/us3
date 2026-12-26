@@ -176,7 +176,7 @@ func (s *Server) jobs(lang, noticeID, notice string) (jobsView, error) {
 	user, _ := cfg.Server.Credentials()
 	v := jobsView{NoServer: user == "", Log: s.o.LogPath != ""}
 	if c := st.Current; c != nil {
-		v.Running = &runningView{ID: c.ID, Name: filepath.Base(c.Source), Size: size(lang, c.Size),
+		v.Running = &runningView{ID: c.ID, Name: filepath.Base(c.Source), Size: amount(lang, c.Size, c.Version() == 2, c.Files),
 			Percent: percent(st.Posted, st.Total), Line: progressLine(lang, st)}
 		if c.ID == noticeID {
 			v.Running.Notice = notice
@@ -188,7 +188,7 @@ func (s *Server) jobs(lang, noticeID, notice string) (jobsView, error) {
 		if a == nil {
 			continue
 		}
-		r := queueRow{ID: id, Name: filepath.Base(a.Source), Size: size(lang, a.Size),
+		r := queueRow{ID: id, Name: filepath.Base(a.Source), Size: amount(lang, a.Size, a.Version() == 2, a.Files),
 			Pos: i + 1, Up: i - 1, Down: i + 1, First: i == 0, Last: i == len(queue)-1}
 		if i < len(st.QueueETAs) && st.QueueETAs[i] > 0 {
 			r.ETA = about(lang, st.QueueETAs[i])
@@ -206,7 +206,7 @@ func (s *Server) jobs(lang, noticeID, notice string) (jobsView, error) {
 	}
 	slices.SortStableFunc(ended, func(x, y *state.Job) int { return cmp.Compare(endOf(y), endOf(x)) }) // newest first
 	for _, a := range ended {
-		r := finishedRow{ID: a.ID, Name: filepath.Base(a.Source), Size: size(lang, a.Size),
+		r := finishedRow{ID: a.ID, Name: filepath.Base(a.Source), Size: amount(lang, a.Size, a.Version() == 2, a.Files),
 			When: s.when(time.Unix(0, endOf(a))), Line: s.finishedLine(lang, a),
 			Care: a.Status == state.Done, Copy: a.Status == state.Done && a.Token != "", Retry: a.Status == state.Failed || a.Status == state.Stopped}
 		r.Second, r.SecondBad = s.secondLine(lang, a, cfg)
@@ -359,7 +359,7 @@ func (s *Server) link(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	out := nzblnk.Link{Title: title(a.Source), Token: tok}.String()
+	out := nzblnk.Link{Title: daemon.LinkTitle(a), Token: tok}.String()
 	if r.PostFormValue("what") == "token" {
 		out = a.Token
 	}
@@ -390,7 +390,7 @@ func (s *Server) nzbFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/x-nzb")
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": title(a.Source) + ".nzb"}))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": daemon.LinkTitle(a) + ".nzb"}))
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(b.Bytes())
 }

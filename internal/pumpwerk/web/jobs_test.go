@@ -284,3 +284,65 @@ func TestAProblemLineIsMarked(t *testing.T) {
 		t.Errorf("the confirmed line: %s", r)
 	}
 }
+
+// A version 2 job is a folder: its page says so, with the number of files
+// and what was left out, and its link and NZB carry the folder's whole
+// name, dots included, since the token has no extension (Spec §13.1).
+func TestJobViewOfAV2Job(t *testing.T) {
+	const id = "20261210-100000-f00001"
+	tok, err := token.NewV2(2_600_000, 375, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := &state.Job{ID: id, Source: "$DONE/Holiday.2026", Size: 2_500_000, Status: state.Done,
+		Format: 2, Files: 3, Skipped: 1, Dir: true, Token: tok.String(), Group: "alt.binaries.test",
+		From: "us3 <us3@example.invalid>", Created: at("2026-12-10T10:00:00Z"), Finished: at("2026-12-10T10:05:00Z")}
+	f := newFixture(t, scene{jobs: []*state.Job{job}})
+
+	if r := row(t, body(t, call(t, f.h, "GET", "/", nil, en...)), id); !strings.Contains(r, "2.5 MB · 3 files") {
+		t.Errorf("the jobs page's row: %s", r)
+	}
+	page := text(body(t, call(t, f.h, "GET", "/aftercare/"+id, nil, en...)))
+	for _, want := range []string{"Folder 3 files", "Size 2.5 MB", "One entry was left out: a symbolic link, a special file or a hidden name."} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the job's page does not say %q: %s", want, page)
+		}
+	}
+	if de := text(body(t, call(t, f.h, "GET", "/aftercare/"+id, nil, "Accept-Language", "de"))); !strings.Contains(de, "Ordner 3 Dateien") {
+		t.Errorf("the German page: %s", de)
+	}
+
+	link := body(t, call(t, f.h, "POST", "/jobs/"+id+"/link", url.Values{"what": {"link"}}))
+	parsed, err := nzblnk.ParseLink(link)
+	if err != nil {
+		t.Fatalf("%q: %v", link, err)
+	}
+	if parsed.Title != "Holiday.2026" || parsed.Path() != "Holiday.2026" {
+		t.Errorf("title %q, path %q, want the folder's name without an extension", parsed.Title, parsed.Path())
+	}
+	resp := call(t, f.h, "GET", "/jobs/"+id+"/nzb", nil)
+	if cd := resp.Header.Get("Content-Disposition"); cd != "attachment; filename=Holiday.2026.nzb" {
+		t.Errorf("Content-Disposition %q", cd)
+	}
+}
+
+// A single file uploaded as version 2 loses its extension in the title,
+// as a version 1 upload does; a version 1 job's page names no folder.
+func TestASingleFileAsV2IsTitledWithoutItsExtension(t *testing.T) {
+	const id = "20261210-100000-f00002"
+	tok, err := token.NewV2(1_100_000, 375, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := &state.Job{ID: id, Source: "$DONE/clip.2026.mkv", Size: 1_000_000, Status: state.Done,
+		Format: 2, Files: 1, Token: tok.String(), Created: at("2026-12-10T10:00:00Z"), Finished: at("2026-12-10T10:05:00Z")}
+	f := newFixture(t, scene{jobs: []*state.Job{job}})
+	link := body(t, call(t, f.h, "POST", "/jobs/"+id+"/link", url.Values{"what": {"link"}}))
+	if parsed, err := nzblnk.ParseLink(link); err != nil || parsed.Title != "clip.2026" {
+		t.Errorf("%q: %v, want the title clip.2026", link, err)
+	}
+	g := newFixture(t, careScene(t))
+	if page := text(body(t, call(t, g.h, "GET", "/aftercare/"+idRepost, nil, en...))); strings.Contains(page, "Folder") || strings.Contains(page, "left out") {
+		t.Errorf("a version 1 job's page names a folder: %s", page)
+	}
+}

@@ -1,42 +1,56 @@
 {{define "status"}}{{template "ui-top" .}}
-<h1>{{.T "Status"}}</h1>
 {{with .Data}}
 <div id="standing">{{template "standing" $}}</div>
-<div class="card">
-  <div class="tiles" id="tiles">
-    <div class="tile wide">
-      <div class="label">{{$.T "Throughput · last minute"}}</div>
-      <div class="value"><span id="rate" data-bytes="{{.Tiles.RateBytes}}">{{.Tiles.Rate}}</span> <small>MB/s</small></div>
-      {{template "ui-curve" .Tiles.Curve}}
+<div class="tiles" id="tiles">
+  <section class="card tile wide">
+    <div class="tile-head">
+      <div class="grow">
+        <h2 class="eyebrow">{{$.T "Throughput · last minute"}}</h2>
+        <div class="figure"><span class="display" id="rate" data-bytes="{{.Tiles.RateBytes}}">{{.Tiles.Rate}}</span> <span class="unit">MB/s</span></div>
+      </div>
+      <span id="spread" class="muted">{{template "spread" $}}</span>
     </div>
-    <div class="tile">
-      <div class="label">{{$.T "Connections"}}</div>
-      <div class="value" id="conn">{{.Tiles.Busy}} <small>/ {{.Tiles.Size}}</small></div>
-      <div class="meter"><div id="meter" style="width: {{.Tiles.BusyPct}}%"></div></div>
-    </div>
-    <div class="tile">
-      <div class="label">{{$.T "Loaded since the start"}}</div>
-      <div class="value" id="total">{{.Tiles.Total}} <small>GB</small></div>
-      <div class="hint">{{$.T "Starts again at zero after a restart."}}</div>
-    </div>
-  </div>
+    <div class="bars" id="bars" aria-hidden="true">{{range .Tiles.Older}}<i style="height: {{.}}%"></i>{{end}}<i class="now" style="height: {{.Tiles.Now}}%"></i></div>
+    <div class="axis muted"><span>{{$.T "60 s ago"}}</span><span>{{$.T "now"}}</span></div>
+  </section>
+  <section class="card tile">
+    <h2 class="eyebrow">{{$.T "Connections"}}</h2>
+    <div class="figure" id="conn">{{template "conn" $}}</div>
+    <div class="{{if .Tiles.Segments}}segments{{else}}meter{{end}}" id="meter" role="img" aria-label="{{$.Tf "%d of %d connections in use" .Tiles.Busy .Tiles.Size}}">{{template "meter" $}}</div>
+  </section>
+  <section class="card tile">
+    <h2 class="eyebrow">{{$.T "Loaded since the start"}}</h2>
+    <div class="figure" id="total">{{template "total" $}}</div>
+    <p class="hint">{{$.T "Starts again at zero after a restart."}}</p>
+  </section>
+  {{if .DAV}}<section class="card card-ink tile">
+    <label class="eyebrow" for="dav">{{$.T "WebDAV address"}}</label>
+    <input class="dav" id="dav" value="{{.DAV}}" readonly onclick="this.select()">
+    <button class="btn btn-ink" type="button" data-copy="#dav" hidden>{{template "ui-icon-copy"}}{{$.T "Copy"}}</button>
+  </section>{{end}}
 </div>
-{{if or .DAV .Mount}}<div class="card">
-  {{if .DAV}}<label for="dav">{{$.T "WebDAV address"}}</label>
-  <div class="copy field"><input class="input" id="dav" value="{{.DAV}}" readonly onclick="this.select()">
-  <button class="btn btn-outline" type="button" data-copy="#dav" hidden>{{$.T "Copy"}}</button></div>{{end}}
-  {{if .Mount}}<p data-mounted>{{$.Tf "The library is mounted on %s." .Mount}}</p>{{end}}
-</div>{{end}}
-<div class="card"><h2>{{$.T "Notices"}}</h2><div id="notices">{{template "notices" $}}</div></div>
+{{if .Mount}}<p class="mounted muted" data-mounted>{{$.Tf "The library is mounted on %s." .Mount}}</p>{{end}}
+<section class="notices-section">
+  <h2>{{$.T "Notices"}}</h2>
+  <div id="notices">{{template "notices" $}}</div>
+</section>
 {{if .Log}}<p class="hint"><a href="/log">{{$.T "Log of this run"}}</a></p>{{end}}
 {{end}}
 {{template "ui-bottom" .}}{{end}}
 
-{{define "standing"}}{{range .Data.Standing}}<div class="alert alert-warning" data-standing="{{.Key}}">{{.Text}}</div>{{end}}{{end}}
+{{define "standing"}}{{if .Data.Calm}}<h1>{{.T "Running smoothly."}}</h1>{{else}}<h1>{{.T "Status"}}</h1>{{end}}{{range .Data.Standing}}<div class="alert alert-warning" data-standing="{{.Key}}">{{if eq .Key "mount"}}{{template "ui-icon-folder"}}{{else}}{{template "ui-icon-triangle-alert"}}{{end}}<span>{{.Text}}</span>{{if eq .Key "mount"}}<a class="btn btn-outline" href="/settings#mount">{{$.T "Change folder"}}</a>{{end}}</div>{{end}}{{end}}
 
-{{define "notices"}}{{template "standing-oob" .}}{{if .Data.Notices}}<ul class="notices">{{range .Data.Notices}}<li{{if .Warn}} class="warn"{{end}}><time>{{.Time}}</time><span>{{.Text}}</span></li>{{end}}</ul>
+{{define "notices"}}{{template "standing-oob" .}}{{if .Data.Notices}}<ul class="notices">{{range .Data.Notices}}<li class="card" data-kind="{{.Kind}}"><span class="tag">{{.Tag}}</span><span class="text">{{.Text}}</span><time>{{.Time}}</time></li>{{end}}</ul>
 {{else}}<p class="muted">{{$.T "Nothing to report. Gaps in a film and problems with the news server show up here."}}</p>{{end}}{{end}}
 
 {{define "standing-oob"}}<template data-for="standing">{{template "standing" .}}</template>{{end}}
 
-{{define "tiles"}}{{with .Data.Tiles}}<span data-id="rate" data-bytes="{{.RateBytes}}">{{.Rate}}</span><span data-id="conn">{{.Busy}} <small>/ {{.Size}}</small></span><span data-id="meter" data-width="{{.BusyPct}}"></span><span data-id="total">{{.Total}} <small>GB</small></span><span data-id="samples" data-samples="{{.Curve.Samples}}"></span>{{end}}{{end}}
+{{define "spread"}}{{with .Data.Tiles}}{{$.Tf "Peak %s MB/s · average %s MB/s" .Peak .Mean}}{{end}}{{end}}
+
+{{define "conn"}}{{with .Data.Tiles}}<span class="display">{{.Busy}}</span> <span class="unit">/ {{.Size}}</span>{{end}}{{end}}
+
+{{define "total"}}{{with .Data.Tiles}}<span class="display">{{.Total}}</span> <span class="unit">GB</span>{{end}}{{end}}
+
+{{define "meter"}}{{with .Data.Tiles}}{{if .Segments}}{{range .Segments}}<span{{if .}} class="on"{{end}}></span>{{end}}{{else}}<div style="width: {{.BusyPct}}%"></div>{{end}}{{end}}{{end}}
+
+{{define "tiles"}}{{with .Data.Tiles}}<span data-id="rate" data-bytes="{{.RateBytes}}">{{.Rate}}</span><span data-id="spread">{{template "spread" $}}</span><span data-id="bars" data-heights="{{.Heights}}"></span><span data-id="conn">{{template "conn" $}}</span><span data-id="meter" class="{{if .Segments}}segments{{else}}meter{{end}}" data-busy="{{.Busy}}" data-size="{{.Size}}" data-width="{{.BusyPct}}" aria-label="{{$.Tf "%d of %d connections in use" .Busy .Size}}">{{template "meter" $}}</span><span data-id="total">{{template "total" $}}</span>{{end}}{{end}}

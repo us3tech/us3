@@ -65,6 +65,10 @@ Upload.Retries   = 4
 # in several passes over the source instead of being turned down, so a small
 # value costs time, not the job. 0 means the free memory decides.
 Upload.MaxRecoveryMB = 0
+# The format of a single file: 1 is the classic stream with the file's
+# extension in the token, 2 the folder format with encrypted names. A folder
+# dropped in the source directory is always uploaded as format 2.
+Upload.Format = 1
 
 # The API controls uploads and hands out tokens — the password can be derived
 # from a token. The service won't start without Api.Token.

@@ -218,6 +218,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /play/{ticket}", s.play)
 	mux.HandleFunc("GET /{$}", s.libraryPage)
 	mux.HandleFunc("POST /library/add", s.addLink)
+	mux.HandleFunc("GET /library/browse", s.browse)
 	mux.HandleFunc("GET /library/rename", s.entryPage("rename"))
 	mux.HandleFunc("POST /library/rename", s.renameEntry)
 	mux.HandleFunc("POST /library/link", s.entryLink)

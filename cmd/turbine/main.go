@@ -84,7 +84,8 @@ func usageText() string {
   turbine [serve] [-tray|-no-tray] [-no-browser] [-web-port N]
                                          web interface and WebDAV share in one;
                                          on Linux also the folder, if set
-  turbine stream [-addr :8080] <token>   one file over HTTP, with seeking
+  turbine stream [-addr localhost:8080] <token>
+                                         one file over HTTP, with seeking
   turbine fetch  [-o file.zip] <token>   download the whole file
   turbine info   <token>                 metrics and message IDs
   turbine dav    [-addr localhost:8080]  the WebDAV share alone

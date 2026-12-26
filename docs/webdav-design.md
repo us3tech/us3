@@ -102,14 +102,19 @@ sit above `internal/shared`.
 | Package | Job |
 |---|---|
 | `library` | the link format (parse and build), the library file, the tree built from it |
-| `dav` | `webdav.FileSystem` over the library; `File` as a wrapper around `zipaes.Reader` |
+| `dav` | `webdav.FileSystem` over the library, read through `shelf`: a file is a version 1 entry's `zipaes.Reader` or a file in a version 2 entry's `sevenz.Archive` |
 | `pool` | the NNTP connections all entries share |
 | `handler` | registration as the `nzblnk:` handler and the system notification, per system |
 
 Plus, in `cmd/turbine/`: `dav`, `open`, `register`.
 
 `stream` stays as it is. The path "one token, one player, no mount" is still
-the shortest and should not have to go through a library.
+the shortest and should not have to go through a library. For a version 2
+token it serves a plain list per folder and every file under its path, not
+`http.FileServer`: an `index.html` inside the archive would replace the
+list, and types would come from the system's table (`.html` as `text/html`,
+so a browser renders the uploader's page) or from sniffing, which costs a
+segment. The types follow the rule of section 5.
 
 ---
 
@@ -143,6 +148,8 @@ comes from the token (Spec §11.3): `t=Mountain.Hike.2026.1080p`
 with `ext=mkv` becomes `Mountain.Hike.2026.1080p.mkv`.
 No tidying — no dots turned into spaces, no group suffix cut off — because
 every transformation guesses at a point where guessing can go wrong.
+A version 2 link (Spec §13) is a folder: its path is the title alone, with
+no extension appended (Spec §13.8).
 
 A `/` in the title separates directory levels, and the tree arises
 implicitly from the paths. That is the recipient's freedom, not an
@@ -164,7 +171,10 @@ one syscall per entry listed, not per folder visited.
 modification time is its `created`. A PROPFIND across the whole library
 triggers not a single NNTP request; only a GET opens a connection. That
 matters more than it sounds — Plex rescans a library regularly, and a scan
-that fetched articles would be unusable.
+that fetched articles would be unusable. A version 2 entry lists as a folder
+from its token too; only a look inside it fetches its directory. The shelf
+keeps directories in memory within a bound, not on disk, so the library file
+stays the only place; a directory dropped from that cache is fetched again.
 
 **Tokens stay out of logs.** Notifications show the title; error messages
 show segment numbers and generations. The same rule the automation plan
@@ -250,6 +260,21 @@ borrows its connection from the pool. `Seek` and `Read` go through
 **The ZIP container does not appear.** What is served is the video, not the
 stream: `Reader.Size()` is `FileSize`, offset 0 is the film's first byte. A
 WebDAV client never sees the ZIP header or trailer (Spec §4).
+
+**A version 2 entry** opens as a `sevenz.Archive` instead, and a path below
+it is looked up in the archive's checked directory (Spec §13.3); its files
+are read through `Archive.ReaderAt`, with filling and read-ahead set up on
+the archive's window as for version 1 (`shelf.OpenArchive`). The 7z
+container does not appear either.
+
+**Every response with a file's bytes** — WebDAV, `/play/` and `stream`
+alike — carries `nosniff` and names the type `stream.MIME` knows for the
+lower-cased extension, otherwise `application/octet-stream` with
+`Content-Security-Policy: sandbox` (`stream.FileHeaders`). Names
+in an archive are the uploader's and the share runs on the web interface's
+origin, so neither Go's table nor sniffing may turn one into a page or
+script there; a media type stays without the sandbox, under which Chrome's
+own player loads nothing.
 
 ### 5.1 Who may access it
 

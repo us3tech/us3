@@ -3,23 +3,31 @@ package web
 import (
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"strconv"
 	"strings"
 	"syscall"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/us3tech/us3/internal/shared/i18n"
 	"github.com/us3tech/us3/internal/turbine/library"
+	"github.com/us3tech/us3/internal/turbine/shelf"
 )
 
 type libraryView struct {
 	Link, Title string // the form, kept after an error
 	Nodes       []nodeView
+	// Summary counts the titles and adds up their sizes; empty for an
+	// empty library.
+	Summary string
 	// LinksHint offers to claim nzblnk: links when System can and has not
 	// (docs/desktop-design.md §4.4); always false without Options.System.
 	LinksHint bool
@@ -35,12 +43,34 @@ type nodeView struct {
 	Path string
 	// Find is what the filter matches: folders and title, without the
 	// extension.
-	Find     string
-	Dir      bool
+	Find string
+	Dir  bool
+	// Archive is a version 2 entry: a folder to open on its own page, but
+	// renamed and removed as the entry it is.
+	Archive  bool
 	Size     string
 	Line     int
 	Title    string
 	Children []nodeView
+	// Count is the number of entries in a folder, its subfolders included.
+	Count int
+	// Initial and Hue draw an entry's tile; see monogram.
+	Initial string
+	Hue     int
+}
+
+// monogram is the letter and one of eight colours of an entry's tile. The
+// colour follows the name alone, so a title keeps it across restarts and
+// machines.
+func monogram(name string) (initial string, hue int) {
+	h := fnv.New32a()
+	h.Write([]byte(name))
+	hue = int(h.Sum32() % 8)
+	r, _ := utf8.DecodeRuneInString(name)
+	if r == utf8.RuneError {
+		return "?", hue
+	}
+	return string(unicode.ToUpper(r)), hue
 }
 
 type entryView struct {
@@ -57,29 +87,50 @@ type nodeArg struct {
 
 func pair(p *page, n nodeView) nodeArg { return nodeArg{p, n} }
 
-func (s *Server) tree(lang string) []nodeView {
+// tree is the library as the page lists it, and the summary above it.
+func (s *Server) tree(lang string) ([]nodeView, string) {
 	root, err := s.sh.Lookup("/")
 	if err != nil {
-		return nil
+		return nil, ""
 	}
+	var titles int
+	var size int64
 	var walk func(n *library.Node, dir string) []nodeView
 	walk = func(n *library.Node, dir string) []nodeView {
 		var out []nodeView
 		for _, c := range n.Children {
 			v := nodeView{Name: c.Name, Path: path.Join(dir, c.Name), Dir: c.IsDir()}
 			if c.IsDir() {
+				before := titles
 				v.Children = walk(c, v.Path)
+				v.Count = titles - before
 			} else {
+				info := s.sh.Info(c)
+				titles++
+				size += info.Size
 				v.Line, v.Title = c.Entry.Line, c.Entry.Link.Title
-				v.Name = strings.TrimSuffix(c.Name, path.Ext(c.Name))
-				v.Find = strings.TrimSuffix(v.Path, path.Ext(c.Name))
-				v.Size = humanSize(lang, s.sh.Info(c).Size)
+				v.Size = humanSize(lang, info.Size)
+				if info.Dir {
+					// The name has no extension to strip (Spec §13.1).
+					v.Archive, v.Find = true, v.Path
+				} else {
+					v.Name = strings.TrimSuffix(c.Name, path.Ext(c.Name))
+					v.Find = strings.TrimSuffix(v.Path, path.Ext(c.Name))
+				}
+				v.Initial, v.Hue = monogram(v.Name)
 			}
 			out = append(out, v)
 		}
 		return out
 	}
-	return walk(root, "")
+	nodes := walk(root, "")
+	switch titles {
+	case 0:
+		return nodes, ""
+	case 1:
+		return nodes, i18n.TfIn(lang, "1 title · %s", humanSize(lang, size))
+	}
+	return nodes, i18n.TfIn(lang, "%d titles · %s", titles, humanSize(lang, size))
 }
 
 func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +149,7 @@ func (s *Server) libraryPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) showLibrary(w http.ResponseWriter, p *page, code int, v libraryView) {
-	v.Nodes = s.tree(p.Lang)
+	v.Nodes, v.Summary = s.tree(p.Lang)
 	s.mu.Lock()
 	v.DAV = s.settings.WebDAV
 	s.mu.Unlock()
@@ -188,13 +239,20 @@ func (s *Server) entryAt(p string) (entryView, bool) {
 	return entryView{Path: p, Title: n.Entry.Link.Title, New: n.Entry.Link.Title, Line: n.Entry.Line}, true
 }
 
+// notInLibrary answers a path that names no entry: gone since, a folder,
+// or a file inside a version 2 entry, which only the entry itself can
+// change.
+func (s *Server) notInLibrary(w http.ResponseWriter, p *page) {
+	p.Error, p.ErrorKind = i18n.TIn(p.Lang, "This entry is no longer in the library."), "gone"
+	s.showLibrary(w, p, http.StatusNotFound, libraryView{})
+}
+
 func (s *Server) entryPage(name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p := s.newPage(r, "library")
 		e, ok := s.entryAt(r.URL.Query().Get("path"))
 		if !ok {
-			p.Error, p.ErrorKind = i18n.TIn(p.Lang, "This entry is no longer in the library."), "gone"
-			s.showLibrary(w, p, http.StatusNotFound, libraryView{})
+			s.notInLibrary(w, p)
 			return
 		}
 		p.Data = e
@@ -232,7 +290,18 @@ func (s *Server) changeEntry(w http.ResponseWriter, r *http.Request, name string
 	p := s.newPage(r, "library")
 	line, _ := strconv.Atoi(r.PostFormValue("line"))
 	e := entryView{Path: r.PostFormValue("path"), Title: r.PostFormValue("title"), New: r.PostFormValue("new"), Line: line}
-	err := change(e)
+	if entry, ok := s.archiveEntry(e.Path); ok && entry != cleanEntry(e.Path) {
+		s.notInLibrary(w, p)
+		return
+	}
+	// Line and title pick the line to rewrite; the path must name that same
+	// entry, or a form shown for one entry would change another.
+	var err error
+	if cur, ok := s.entryAt(e.Path); !ok || cur.Line != e.Line || cur.Title != e.Title {
+		err = library.ErrGone
+	} else {
+		err = change(e)
+	}
 	if err == nil {
 		s.sh.Refresh()
 		http.Redirect(w, r, next(e), http.StatusSeeOther)
@@ -279,4 +348,87 @@ func humanSize(lang string, n int64) string {
 		s = strings.Replace(s, ".", ",", 1)
 	}
 	return s
+}
+
+// archiveEntry is the version 2 entry name is or lies in, found in the
+// library alone: no archive's directory is needed for it.
+func (s *Server) archiveEntry(name string) (string, bool) {
+	levels := strings.Split(cleanEntry(name), "/")
+	for i := len(levels); i >= 1; i-- {
+		p := strings.Join(levels[:i], "/")
+		n, err := s.sh.Lookup(p)
+		if err != nil {
+			continue
+		}
+		return p, !n.IsDir() && n.Entry.Link.Token.Version == 2
+	}
+	return "", false
+}
+
+// folderView is a folder inside a version 2 entry. Its names come from the
+// archive: checked by sevenz (Spec §13.3) but chosen by the uploader, so
+// they reach the page only through html/template's escaping.
+type folderView struct {
+	Name   string
+	Crumbs []crumb // the entry and the folders down to this one's parent
+	Items  []itemView
+	DAV    bool
+}
+
+type crumb struct{ Name, Path string }
+
+type itemView struct {
+	Name, Path, Size string
+	Dir, Playable    bool
+}
+
+// browse lists a version 2 entry or a folder inside it. The library page
+// never does: listing it must not touch the network (Spec §13.8).
+func (s *Server) browse(w http.ResponseWriter, r *http.Request) {
+	p := s.newPage(r, "library")
+	name := cleanEntry(r.URL.Query().Get("path"))
+	it, err := s.sh.Resolve(name)
+	if err == nil && (!it.Info.Dir || it.Token.Version != 2) {
+		err = os.ErrNotExist
+	}
+	var children []shelf.Info
+	if err == nil {
+		children, err = s.sh.Children(it)
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		s.notInLibrary(w, p)
+		return
+	}
+	levels := strings.Split(name, "/")
+	entryPath, ok := s.archiveEntry(name)
+	if !ok {
+		entryPath = name
+	}
+	entry := strings.Count(entryPath, "/") + 1 // levels[:entry] is the library entry
+	v := folderView{Name: levels[len(levels)-1], DAV: s.webDAV()}
+	if entry == len(levels) {
+		v.Name = name
+	}
+	for i := entry; i < len(levels); i++ {
+		c := crumb{Name: levels[i-1], Path: strings.Join(levels[:i], "/")}
+		if i == entry {
+			c.Name = c.Path
+		}
+		v.Crumbs = append(v.Crumbs, c)
+	}
+	p.Data = &v
+	if err != nil {
+		slog.Warn("archive_unreachable", "entry", name, "err", err)
+		p.Error, p.ErrorKind = i18n.TIn(p.Lang, "The contents of this folder could not be fetched from the news server. Try again in a moment."), "unreachable"
+		s.render(w, http.StatusBadGateway, "folder", p)
+		return
+	}
+	for _, c := range children {
+		item := itemView{Name: c.Name, Path: name + "/" + c.Name, Dir: c.Dir}
+		if !c.Dir {
+			item.Size, item.Playable = humanSize(p.Lang, c.Size), isMedia(c.Ext)
+		}
+		v.Items = append(v.Items, item)
+	}
+	s.render(w, http.StatusOK, "folder", p)
 }

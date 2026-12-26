@@ -122,11 +122,22 @@ tick are parameters: turbine 60 × 1 s, pmpwrk 60 × 5 s. turbine's `status`
 keeps its notices and embeds the ring.
 
 **The curve moves to `internal/shared/webui`:** the template `ui-curve`,
-its script and `curveScale` leave turbine. The rules of
-[web-design.md](web-design.md) §5 hold: a new value enters from the right,
-the curve never rises above a measured value, and without a script it stands
-as rendered. turbine's status page stays byte for byte; its snapshots say
-so.
+its script and `CurveScale` leave turbine. turbine's status page has since
+traded the curve for bars ([web-design.md](web-design.md) §5.3); it keeps
+only `CurveScale`, so bars and curve share one scale. The curve is now
+pmpwrk's alone, and its rules are these:
+
+- It is inline SVG with a few lines of script, no library.
+- It **glides**: the path holds one point beyond the right edge and slides
+  left by one step per tick on `requestAnimationFrame`, so a new value
+  enters from the right instead of the whole curve jumping, and the right
+  edge is never left empty.
+- It is **smoothed monotonically** (Fritsch–Carlson): round, but never
+  below zero or above a value actually measured — a plain spline would
+  overshoot and show throughput that never happened.
+- The scale (`CurveScale`: 1.15 × the peak, at least 1 MB/s) follows a new
+  peak gradually.
+- Without a script it stands as rendered, in straight segments.
 
 **The number beside the curve** is the latest 5 s value of the wire rate —
 what goes out now. While paused it is 0 and the curve runs on flat.
@@ -227,7 +238,8 @@ so a change of state is announced, not every second. Bars and curve are
   a test server. `promtool` over `/metrics` with the new metrics.
 - **Pages:** snapshots of the strip in all four states, English and German.
 - **In a browser:** pause by click and the button changes; the form without
-  a script; the curve never above a measured value, as turbine's; the bars
+  a script; the curve never above a measured value and always reaching the
+  right edge; the bars
   take period and phase from the event.
 - **By hand, against the real Usenet:** a small upload to
   `alt.binaries.test` with `From = probe@example.invalid`, paused for more

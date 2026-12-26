@@ -16,7 +16,7 @@ import (
 func Fetch(args []string) {
 	fs := flag.NewFlagSet("fetch", flag.ExitOnError)
 	acc := AccessFlags(fs)
-	out := fs.String("o", "", i18n.T("output file (default: <name>.zip)"))
+	out := fs.String("o", "", i18n.T("output file (default: <name>.zip or <name>.7z)"))
 	withPar2 := fs.Bool("par2", false, i18n.T("also fetch the PAR2 files"))
 	fs.Parse(args)
 	tok := MustToken(fs.Arg(0))
@@ -32,7 +32,7 @@ func Fetch(args []string) {
 	if name == "" {
 		name = tok.ArticleName()
 	}
-	file := make([]byte, tok.ZipSize())
+	file := make([]byte, tok.StreamSize())
 	var written int64
 	// Spec §8.1 lets only streaming fill a definitively lost segment with
 	// zeros. The export must fail instead, which is why this assembles from
@@ -56,8 +56,8 @@ func Fetch(args []string) {
 		fmt.Fprint(os.Stderr, i18n.Tf("\r%d/%d segments   ", i+1, tok.NSeg()))
 	}
 	fmt.Fprintln(os.Stderr)
-	if written != tok.ZipSize() {
-		Die(i18n.T("%d bytes assembled, expected %d"), written, tok.ZipSize())
+	if written != tok.StreamSize() {
+		Die(i18n.T("%d bytes assembled, expected %d"), written, tok.StreamSize())
 	}
 	if err := os.WriteFile(name, file, 0o644); err != nil {
 		Die("%v", err)
@@ -68,7 +68,7 @@ func Fetch(args []string) {
 	if !*withPar2 || tok.Recovery == 0 {
 		return
 	}
-	geo, err := par2.NewGeometry(tok.ZipSize(), tok.BlockLen(), int(tok.Recovery), par2.DefaultTargetBlocks)
+	geo, err := par2.NewGeometry(tok.StreamSize(), tok.BlockLen(), int(tok.Recovery), par2.DefaultTargetBlocks)
 	if err != nil {
 		Die(i18n.T("PAR2 geometry")+": %v", err)
 	}

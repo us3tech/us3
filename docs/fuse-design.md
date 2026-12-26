@@ -87,7 +87,12 @@ combined command is not built now.
 
 **Tree and names.** Exactly as in `dav`: paths come from the library, the
 title `t` with `/` as folders. A film has the same path under `mount` as
-under `dav`.
+under `dav`. A version 2 entry (Spec §13) is a folder, and the folders and
+files inside it follow the archive's directory, fetched on the first look
+inside and kept in memory within a bound. They take the token's `Created`
+as their time. Their inodes follow the rule below: a file's from its full
+path and the token, a folder's, inside an archive as elsewhere, from its
+path alone.
 
 **Read-only.** Mounted with `ro`; every writing operation answers `EROFS`
 besides.

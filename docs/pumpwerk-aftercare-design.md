@@ -110,6 +110,7 @@ red count, linked to the tab ("2 uploads need you").
 | case | button |
 |---|---|
 | source unchanged and something missing | **Repost missing** — also with automatic repost off |
+| a version 2 directory segment down to one copy | **Repost missing**, with or without the source (§5) |
 | source gone or changed, PAR2 suffices | **Rescue from PAR2**, with the sentence that it fetches practically the whole upload from Usenet |
 | always | **Check now** — both providers, without waiting for the weekly round |
 | red | **Acknowledged** |
@@ -174,6 +175,18 @@ checks **every** due upload, one after another, until none is due or an
 upload starts. It still never runs beside an upload (the connection count is
 computed for one operation); a round an upload interrupts goes on at the next
 tick.
+
+A version 2 upload whose directory segment is down to one copy (Spec §13.7)
+gets its second copy as part of the repost: it rides on the switch, the cap
+and the 24 hours, so with automatic repost off it waits for **Repost
+missing**. A copy needs neither the source nor PAR2, so the rule on lost
+articles does not hold it back: when the lost articles in the same finding
+may not be repaired (the source is gone and automatic rescue is off), the
+copy goes out alone. A copy deferred by the pause goes out after it like any
+deferred repost; one held back by the 24 hours after a repost waits for the
+upload's next regular check. The upload's page says how many directory
+segments are down to one copy and offers **Repost missing** for them,
+whatever became of the source.
 
 ## 6. State
 

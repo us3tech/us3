@@ -21,11 +21,13 @@
 <p class="care-reason">{{.Reason}}</p>
 <section class="card" data-copied="{{$.T "Copied"}}" data-failed="{{$.T "Copying failed"}}">
   <dl class="facts">
-    <div><dt>{{$.T "Uploaded"}}</dt><dd class="num">{{.Uploaded}}</dd></div>
+    <div><dt>{{$.T "Uploaded"}}</dt><dd class="num">{{.Uploaded}}</dd></div>{{if .Folder}}
+    <div><dt>{{$.T "Folder"}}</dt><dd class="num">{{.Folder}}</dd></div>{{end}}
     <div><dt>{{$.T "Size"}}</dt><dd class="num">{{.Size}}</dd></div>
     <div><dt>{{$.T "Source"}}</dt><dd>{{.Source}}</dd></div>
     <div><dt>{{$.T "Last check"}}</dt><dd class="num">{{.LastCheck}}</dd></div>
-  </dl>
+  </dl>{{if .Skipped}}
+  <p class="hint">{{.Skipped}}</p>{{end}}
   {{if .Copy}}<div class="care-token"><span class="muted">{{$.T "Token"}}</span>{{template "copymenu" (card $ .ID)}}</div>{{end}}
 </section>
 <section class="card" id="where">
@@ -34,7 +36,8 @@
   {{range .Strips}}<div class="care-strip">
     <span class="care-label"><span>{{.Label}}</span><span class="num">{{.Count}}</span></span>
     {{if not .Unknown}}<div class="cells" role="img" aria-label="{{.Label}}: {{.Count}}">{{range .Cells}}<span{{if .}} class="miss"{{end}}></span>{{end}}</div>{{end}}
-  </div>{{end}}
+  </div>{{end}}{{if .Thin}}
+  <p class="hint">{{.Thin}}</p>{{end}}
   <div class="care-strip">
     <span class="care-label"><span>{{$.T "PAR2 cushion"}}</span>{{if .NoPAR2}}<span>{{$.T "No PAR2 was posted."}}</span>{{else if .Unknown}}<span>{{.Unknown}}</span>{{else}}<span class="num">{{.Cushion}}</span>{{end}}</span>
     {{if not (or .NoPAR2 .Unknown)}}<div class="meter" data-colour="{{.Gauge}}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Meter}}" aria-label="{{.Cushion}}"><div style="width: {{.Meter}}%"></div></div>

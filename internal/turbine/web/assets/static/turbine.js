@@ -46,13 +46,21 @@ window.turbineOpen = (url) => { location.href = url; };
   const link = document.getElementById("link");
   const title = document.getElementById("title");
   if (!link || !title) return;
-  const fromLink = () => new URLSearchParams(link.value.trim().split("?")[1] || "").get("t") || "";
+  const params = () => new URLSearchParams(link.value.trim().split("?")[1] || "");
+  const fromLink = () => params().get("t") || "";
+  // The same first look as nzblnk.ParseLink takes; the server still reads
+  // the whole link, so this is only a hint.
+  const recognised = document.querySelector("[data-recognised]");
+  const recognise = () => {
+    if (recognised) recognised.hidden = !(/^nzblnk:/i.test(link.value.trim()) && (params().get("h") || "").startsWith("us3"));
+  };
   let filled = "";
   // A restore can come after this script ran; pageshow follows it.
-  const adopt = () => { if (title.value !== "" && title.value === fromLink()) filled = title.value; };
+  const adopt = () => { if (title.value !== "" && title.value === fromLink()) filled = title.value; recognise(); };
   adopt();
   window.addEventListener("pageshow", adopt);
   link.addEventListener("input", () => {
+    recognise();
     if (title.value !== "" && title.value !== filled) return;
     filled = fromLink();
     title.value = filled;
@@ -211,15 +219,15 @@ window.turbineOpen = (url) => { location.href = url; };
 // EventSource (docs/web-design.md §5.2). Without script the page shows the
 // state as of loading.
 (function () {
-  if (!document.getElementById("curve")) return;
+  const bars = document.getElementById("bars");
+  if (!bars) return;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const parse = (s) => (s || "").split(",").filter(Boolean).map(Number);
 
   // The number counts towards its new value instead of jumping.
   const rate = document.getElementById("rate");
   let shown = Number(rate.dataset.bytes) || 0, target = shown;
   function showRate(v) {
-    rate.textContent = (v / 1e6).toLocaleString(document.documentElement.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    rate.textContent = (v / 1e6).toLocaleString(document.documentElement.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
   }
   (function count() {
     shown += (target - shown) * 0.12;
@@ -233,6 +241,30 @@ window.turbineOpen = (url) => { location.href = url; };
     return t.content;
   }
 
+  function showBars(heights) {
+    if (bars.children.length !== heights.length) {
+      bars.replaceChildren(...heights.map(() => document.createElement("i")));
+      bars.lastElementChild?.classList.add("now");
+    }
+    heights.forEach((h, i) => { bars.children[i].style.height = h + "%"; });
+  }
+
+  // Segments switch on and off, the bar changes its width; only a change
+  // between the two, or in the number of segments, redraws the meter.
+  function showMeter(part) {
+    const meter = document.getElementById("meter");
+    const busy = Number(part.dataset.busy), size = Number(part.dataset.size);
+    if (meter.classList.contains("segments") && part.classList.contains("segments") && meter.children.length === size) {
+      [...meter.children].forEach((s, i) => s.classList.toggle("on", i < busy));
+    } else if (meter.classList.contains("meter") && part.classList.contains("meter") && meter.firstElementChild) {
+      meter.firstElementChild.style.width = part.dataset.width + "%";
+    } else {
+      meter.className = part.className;
+      meter.innerHTML = part.innerHTML;
+    }
+    meter.setAttribute("aria-label", part.getAttribute("aria-label"));
+  }
+
   const events = new EventSource("/status/events");
   events.addEventListener("tiles", (e) => {
     const f = fragment(e.data);
@@ -242,15 +274,22 @@ window.turbineOpen = (url) => { location.href = url; };
     // requestAnimationFrame loop, so nothing else would ever repaint the
     // number — show it here instead of only recording the target.
     if (reduced) { shown = target; showRate(shown); }
+    document.getElementById("spread").innerHTML = part("spread").innerHTML;
+    showBars(part("bars").dataset.heights.split(",").filter(Boolean).map(Number));
     document.getElementById("conn").innerHTML = part("conn").innerHTML;
-    document.getElementById("meter").style.width = part("meter").dataset.width + "%";
+    showMeter(part("meter"));
     document.getElementById("total").innerHTML = part("total").innerHTML;
-    window.uiCurve.update(parse(part("samples").dataset.samples));
   });
   events.addEventListener("notices", (e) => {
     const f = fragment(e.data);
     const standing = f.querySelector('template[data-for="standing"]');
-    if (standing) { document.getElementById("standing").replaceChildren(standing.content); standing.remove(); }
+    if (standing) {
+      // Every event carries the standing part; replacing it unchanged would
+      // drop the focus of a keyboard user on its button.
+      const here = document.getElementById("standing");
+      if (here.innerHTML !== standing.innerHTML) here.replaceChildren(standing.content);
+      standing.remove();
+    }
     document.getElementById("notices").replaceChildren(f);
   });
 })();

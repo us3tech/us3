@@ -65,6 +65,23 @@ func cmdCheck(args []string) {
 		}
 	}
 
+	if rep.NeedsCopies() {
+		// Spec §13.7: still complete, but one more loss closes the folder.
+		fmt.Print(i18n.Tf("copies       %d directory segments are readable in a single generation only.\n",
+			len(rep.DirThin)))
+		plan := rep.Repost()
+		for _, it := range plan.CopiesStuck {
+			fmt.Print(i18n.Tf("  segment %d: no generation is left for the second copy.\n", it.Index))
+		}
+		if *verbose {
+			for _, it := range rep.DirThin {
+				if g, ok := plan.Copies[int(it.Index)]; ok {
+					fmt.Print(i18n.Tf("  segment %d: the second copy belongs under generation %d.\n", it.Index, g))
+				}
+			}
+		}
+	}
+
 	if rep.Complete() {
 		fmt.Println(i18n.T("state        complete"))
 		return
@@ -91,7 +108,7 @@ func cmdCheck(args []string) {
 			fmt.Println(i18n.T("             → NOT repairable from PAR2"))
 		}
 	}
-	fmt.Println(i18n.T("\nWith the source file at hand, this is enough:"))
+	fmt.Println(i18n.T("\nWith the source file or folder at hand, this is enough:"))
 	fmt.Print(i18n.Tf("  pmpwrk repost -file <source> %s\n", tok.String()))
 	os.Exit(1)
 }

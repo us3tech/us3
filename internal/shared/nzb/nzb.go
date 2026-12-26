@@ -55,8 +55,10 @@ type segment struct {
 type Options struct {
 	Group  string
 	Poster string
-	// Name is the file name the articles were posted under (article name
-	// + ".zip").
+	// Name is the file name the articles were posted under,
+	// token.Token.ArticleName: ".zip" for version 1, ".7z" for version 2
+	// (Spec §13.6). Only generation 0 is listed; the second copies of the
+	// directory segments stay out (Spec §13.7).
 	Name string
 	// WithPassword writes the ZIP password as <meta type="password">.
 	// Without it the user has to get it separately.
@@ -77,12 +79,12 @@ func Write(w io.Writer, t token.Token, o Options) error {
 	}
 
 	d.Files = append(d.Files, buildFile(o, int64(t.Created), o.Name,
-		t.ZipSize(), blockLen, func(i int) string {
+		t.StreamSize(), blockLen, func(i int) string {
 			return strings.Trim(t.SegmentID(uint64(i), 0), "<>")
 		}))
 
 	if t.Recovery > 0 {
-		geo, err := par2.NewGeometry(t.ZipSize(), blockLen, int(t.Recovery), par2.DefaultTargetBlocks)
+		geo, err := par2.NewGeometry(t.StreamSize(), blockLen, int(t.Recovery), par2.DefaultTargetBlocks)
 		if err != nil {
 			return fmt.Errorf("%s: %w", i18n.T("PAR2 geometry"), err)
 		}

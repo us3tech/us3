@@ -29,6 +29,7 @@ import (
 	"github.com/us3tech/us3/internal/shared/i18n"
 	"github.com/us3tech/us3/internal/shared/par2"
 	"github.com/us3tech/us3/internal/shared/rate"
+	"github.com/us3tech/us3/internal/shared/sevenz"
 	"github.com/us3tech/us3/internal/shared/source"
 	"github.com/us3tech/us3/internal/shared/token"
 )
@@ -264,6 +265,9 @@ func (d *Service) Resume() error {
 	if err := d.markOldReds(all); err != nil {
 		d.log.Error("aftercare: old red uploads not marked as notified", "error", err)
 	}
+	if err := d.markFolders(all); err != nil {
+		d.log.Error("folder jobs not marked", "error", err)
+	}
 	pending := map[string]*state.Job{}
 	var first, rest []*state.Job
 	for _, a := range all {
@@ -327,17 +331,20 @@ func (d *Service) Enqueue(source string) (*state.Job, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := check(abs)
+	cfg := d.Config()
+	in, err := check(abs, cfg.Upload.Format)
 	if err != nil {
 		return nil, err
 	}
 
-	a, err := d.store.Create(abs, st.Size())
+	a, err := d.store.Create(abs, in.size)
 	if err != nil {
 		return nil, err
 	}
-	cfg := d.Config()
 	a.Group, a.From = cfg.Upload.Group, cfg.Upload.From
+	if in.format == 2 {
+		a.Format, a.Files, a.Skipped, a.Dir = 2, in.files, in.skipped, in.dir
+	}
 	if err := d.save(a); err != nil {
 		return nil, err
 	}
@@ -348,7 +355,7 @@ func (d *Service) Enqueue(source string) (*state.Job, error) {
 	d.saveQueueLocked()
 	d.mu.Unlock()
 	d.wakeUp()
-	d.log.Info("job enqueued", "id", a.ID, "source", abs, "bytes", st.Size())
+	d.log.Info("job enqueued", "id", a.ID, "source", abs, "bytes", in.size, "format", a.Version())
 	return a, nil
 }
 
@@ -645,12 +652,12 @@ func (d *Service) watchDir(ctx context.Context, cfg config.Config, reset <-chan 
 				d.log.Info("already has a job, skipping", "file", k.Path)
 				continue
 			}
-			err := eligible(dir, k.Path)
+			_, err := eligible(dir, k.Path, cfg.Upload.Format)
 			if err == nil {
 				_, err = d.Enqueue(k.Path)
 			}
 			if err != nil {
-				// Wrong extension, directory, empty file, a link leading out. It
+				// Wrong extension, empty file or folder, a link leading out. It
 				// becomes a rejected job rather than just a log line: whoever
 				// dropped the file looks at the queue, not at the service's log
 				// (docs/daemon-analysis.md §5).
@@ -780,19 +787,46 @@ func (d *Service) runJob(ctx context.Context, a *state.Job, cfg config.Config) e
 			return err
 		}
 	}
-	st, err := os.Stat(a.Source)
-	if err != nil {
-		return fmt.Errorf("%s: %w", i18n.T("source"), err)
-	}
-	// Only the unchanged source yields byte-identical segments (Spec §6).
-	if st.Size() != a.Size {
-		return errors.New(i18n.Tf("the source is now %d bytes, the job names %d — "+
-			"that's no longer the same file", st.Size(), a.Size))
+	var (
+		src  io.ReadCloser
+		tree *sevenz.Tree
+	)
+	if a.Version() != 2 {
+		st, err := os.Stat(a.Source)
+		if err != nil {
+			return fmt.Errorf("%s: %w", i18n.T("source"), err)
+		}
+		// Only the unchanged source yields byte-identical segments (Spec §6).
+		if st.Size() != a.Size {
+			return errors.New(i18n.Tf("the source is now %d bytes, the job names %d — "+
+				"that's no longer the same file", st.Size(), a.Size))
+		}
+	} else {
+		var err error
+		if _, tree, err = d.sourceOf(a); err != nil {
+			return err
+		}
+		if size, _ := contentOf(tree); size != a.Size {
+			return errors.New(i18n.Tf("The source %s now holds %d bytes, but the job names %d; it is no longer the same source.",
+				a.Source, size, a.Size))
+		}
 	}
 
-	tok, err := d.tokenFor(a, cfg)
+	tok, err := d.tokenFor(a, cfg, tree)
 	if err != nil {
 		return err
+	}
+	// A directory segment goes out twice (Spec §13.7) and counts as posted
+	// only once both copies are: the copy seen so far is kept in memory, and
+	// a resume posts both again.
+	var dirs map[int]bool
+	if tree != nil {
+		if err := sameSource(a, tok, tree); err != nil {
+			return err
+		}
+		if dirs, err = upload.DirSegments(tok, tree); err != nil {
+			return err
+		}
 	}
 
 	bits, err := d.store.Bitmap(a)
@@ -833,11 +867,12 @@ func (d *Service) runJob(ctx context.Context, a *state.Job, cfg config.Config) e
 		}
 	}
 
-	f, err := os.Open(a.Source)
-	if err != nil {
-		return err
+	if tree == nil {
+		if src, _, err = d.sourceOf(a); err != nil {
+			return err
+		}
+		defer src.Close()
 	}
-	defer f.Close()
 
 	// The progress isn't pushed to disk on every article — at eight
 	// connections that would be dozens of syncs a second. What's lost
@@ -858,7 +893,11 @@ func (d *Service) runJob(ctx context.Context, a *state.Job, cfg config.Config) e
 		}
 	}()
 
-	_, err = upload.Run(ctx, f, upload.Options{
+	var (
+		copyMu sync.Mutex
+		copies = map[int]uint8{} // directory segment → bit per generation reported
+	)
+	_, err = upload.Run(ctx, src, upload.Options{
 		Token: tok, Group: a.Group, From: senderOf(a, cfg),
 		Workers: cfg.Server.Connections, Retries: cfg.Upload.Retries,
 		Poster:       d.dial(ctx, cfg),
@@ -868,8 +907,18 @@ func (d *Service) runJob(ctx context.Context, a *state.Job, cfg config.Config) e
 		// source has to stay unchanged for that — which it must anyway, or
 		// the upload would be worthless (Spec §6).
 		PAR2Budget: upload.MemoryBudget(int64(cfg.Upload.MaxRecoveryMB) * 1024 * 1024),
-		Reopen:     func() (io.ReadCloser, error) { return os.Open(a.Source) },
+		Reopen:     reopen(a, tree),
+		Tree:       tree,
 		OnPosted: func(kind source.Kind, index int, gen uint8) {
+			if kind == source.Segment && dirs[index] {
+				copyMu.Lock()
+				copies[index] |= 1 << gen
+				both := copies[index] == 0b11
+				copyMu.Unlock()
+				if !both {
+					return
+				}
+			}
 			if err := bits.Set(kind, index); err != nil {
 				d.log.Error("progress not recorded", "id", a.ID,
 					"kind", kind, "index", index, "error", err)
@@ -888,6 +937,15 @@ func (d *Service) runJob(ctx context.Context, a *state.Job, cfg config.Config) e
 	return bits.Sync()
 }
 
+// reopen yields a version 1 source again for a further PAR2 pass; version 2
+// reopens its files through the tree.
+func reopen(a *state.Job, tree *sevenz.Tree) func() (io.ReadCloser, error) {
+	if tree != nil {
+		return nil
+	}
+	return func() (io.ReadCloser, error) { return os.Open(a.Source) }
+}
+
 // senderOf is the job's sender: it belongs to the job like its group, for
 // the upload and every repost (docs/pumpwerk-ui-design.md §10.21).
 func senderOf(a *state.Job, cfg config.Config) string {
@@ -899,27 +957,44 @@ func senderOf(a *state.Job, cfg config.Config) string {
 
 // tokenFor returns the job's token, creating it if there isn't one yet. The
 // order is what matters: write first, then post. If the process were lost
-// in between, the articles would lie unfindable in Usenet.
-func (d *Service) tokenFor(a *state.Job, cfg config.Config) (token.Token, error) {
+// in between, the articles would lie unfindable in Usenet. A version 2
+// token carries the size of the stream tree makes (Spec §13.1).
+func (d *Service) tokenFor(a *state.Job, cfg config.Config, tree *sevenz.Tree) (token.Token, error) {
 	if a.Token != "" {
 		return token.ParseToken(a.Token)
 	}
 
-	ext, err := token.ExtensionOf(a.Source)
-	if err != nil {
-		return token.Token{}, err
-	}
-	tok, err := token.New(uint64(a.Size), uint16(cfg.Upload.BlockSize),
-		ext, uint8(cfg.Upload.Recovery))
-	if err != nil {
-		return token.Token{}, fmt.Errorf("%s: %w", i18n.T("token"), err)
+	var tok token.Token
+	if tree != nil {
+		size, err := sevenz.StreamSize(tree.Entries)
+		if err != nil {
+			return token.Token{}, err
+		}
+		if tok, err = token.NewV2(uint64(size), uint16(cfg.Upload.BlockSize),
+			uint8(cfg.Upload.Recovery)); err != nil {
+			return token.Token{}, fmt.Errorf("%s: %w", i18n.T("token"), err)
+		}
+		a.Tree = sevenz.Fingerprint(tree.Entries)
+		// Reported once per job: the token is made once.
+		if a.Skipped = len(tree.Skipped); a.Skipped > 0 {
+			d.log.Warn("source_entries_skipped", "job", a.ID, "count", a.Skipped)
+		}
+	} else {
+		ext, err := token.ExtensionOf(a.Source)
+		if err != nil {
+			return token.Token{}, err
+		}
+		if tok, err = token.New(uint64(a.Size), uint16(cfg.Upload.BlockSize),
+			ext, uint8(cfg.Upload.Recovery)); err != nil {
+			return token.Token{}, fmt.Errorf("%s: %w", i18n.T("token"), err)
+		}
 	}
 
 	a.Token = tok.String()
 	a.NSeg = int(tok.NSeg())
 	a.NPar2 = 0
 	if tok.Recovery > 0 {
-		geo, err := par2.NewGeometry(tok.ZipSize(), tok.BlockLen(),
+		geo, err := par2.NewGeometry(tok.StreamSize(), tok.BlockLen(),
 			int(tok.Recovery), par2.DefaultTargetBlocks)
 		if err != nil {
 			return token.Token{}, fmt.Errorf("%s: %w", i18n.T("PAR2 geometry"), err)

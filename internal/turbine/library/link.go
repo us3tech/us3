@@ -7,6 +7,8 @@ import "github.com/us3tech/us3/internal/shared/nzblnk"
 // old names.
 type Link = nzblnk.Link
 
+// ParseLink accepts both versions: a version 2 entry is a folder whose
+// path is its title (Spec §13.8).
 func ParseLink(s string) (Link, error) { return nzblnk.ParseLink(s) }
 
 func IsForeign(err error) bool { return nzblnk.IsForeign(err) }
