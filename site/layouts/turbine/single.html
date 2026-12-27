@@ -41,5 +41,7 @@
 {{- end }}
 </div>
 <p class="more-note">{{ i18n "tb_note" }}</p>
+{{ $nzb := printf `<a href="%s">%s</a>` ("/nzb/" | relLangURL) (i18n "tb_nzb_link") }}
+<p class="more-note">{{ i18n "tb_nzb" (dict "Link" $nzb) | safeHTML }}</p>
 </section>
 {{ end }}

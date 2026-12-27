@@ -424,3 +424,105 @@
   translation: "Später aktualisieren"
 - id: help_docker_4_body
   translation: "Das Image mit <code>docker pull {{ .Image }}</code> neu holen, den Container mit <code>docker rm -f turbine</code> entfernen und wie in Schritt 2 starten. Deine Einstellungen bleiben im Volume."
+- id: nz_eyebrow
+  translation: "Werkzeug · Spezifikation §11, §13.6"
+- id: nz_title
+  translation: NZB aus einem US3-Token
+- id: nz_lead
+  translation: Für Downloader, die US3 nicht kennen, etwa SABnzbd oder NZBGet. Füg ein Token oder einen nzblnk-Link ein, und diese Seite rechnet die passende NZB aus, für Dateien (Version 1) wie für Ordner (Version 2).
+- id: nz_offline_title
+  translation: Läuft zu 100 % in deinem Browser.
+- id: nz_offline_body
+  translation: "Dein Token verlässt diesen Rechner nicht: kein Server, kein Tracking, auch offline nutzbar. Prüf es im Netzwerk-Tab."
+- id: nz_input_label
+  translation: Token oder nzblnk-Link
+- id: nz_group
+  translation: Newsgroup
+- id: nz_name
+  translation: Name der NZB
+- id: nz_name_placeholder
+  translation: aus dem Link
+- id: nz_password
+  translation: Passwort in die NZB schreiben, damit der Downloader selbst entpackt
+- id: nz_group_hint
+  translation: Die Newsgroup steht nicht im Token. Downloader holen die Artikel über ihre Message-ID, die Gruppe ist dafür meist egal.
+- id: nz_noscript
+  translation: Diese Seite rechnet die NZB mit JavaScript in deinem Browser. Schalte JavaScript ein, um sie zu nutzen.
+- id: nz_busy
+  translation: Wird berechnet …
+- id: nz_kind_file
+  translation: Datei
+- id: nz_kind_folder
+  translation: Ordner
+- id: nz_articles
+  translation: "%s Segmente + %p PAR2"
+- id: nz_fact_content
+  translation: Inhalt
+- id: nz_fact_size
+  translation: Größe
+- id: nz_fact_articles
+  translation: Artikel
+- id: nz_save
+  translation: NZB speichern
+- id: nz_copy
+  translation: XML kopieren
+- id: nz_pw_note
+  translation: Achtung, das Passwort steht in der XML!
+- id: nz_how_title
+  translation: Wie das ohne Server geht
+- id: nz_how_1_title
+  translation: Alles steckt im Token
+- id: nz_how_1_body
+  translation: Größe, Blockgröße und Reserve stehen im Token selbst. Daraus folgt, wie viele Artikel es gibt.
+- id: nz_how_1_link
+  translation: "§1 Token"
+- id: nz_how_2_title
+  translation: Message-IDs werden berechnet
+- id: nz_how_2_body
+  translation: Jede ID entsteht per HMAC-SHA-256 aus dem Token. Dein Browser rechnet das mit seiner eingebauten Kryptografie.
+- id: nz_how_2_link
+  translation: "§2, §3 Ableitung"
+- id: nz_how_3_title
+  translation: Die NZB entsteht lokal
+- id: nz_how_3_body
+  translation: Datei, PAR2-Reserve und Passwort landen in einer NZB, die direkt aus dem Browser gespeichert wird.
+- id: nz_how_3_link
+  translation: "§13.6 NZB"
+- id: nz_err_invalid
+  translation: Das sieht nicht nach einem US3-Token aus. Ein Token beginnt mit us3, ein Link mit nzblnk:.
+- id: nz_err_prefix
+  translation: Das sieht nicht nach einem US3-Token aus. Ein Token beginnt mit us3, ein Link mit nzblnk:.
+- id: nz_err_base64
+  translation: Im Token stehen Zeichen, die ein Token nicht haben kann. Ist es vollständig kopiert?
+- id: nz_err_length
+  translation: Das Token ist zu kurz oder zu lang. Ist es vollständig kopiert?
+- id: nz_err_canonical
+  translation: Das letzte Zeichen des Tokens stimmt nicht. Ist es vollständig kopiert?
+- id: nz_err_crc
+  translation: Die Prüfsumme des Tokens stimmt nicht. Vermutlich ist beim Kopieren ein Zeichen verloren gegangen oder verändert worden.
+- id: nz_err_version
+  translation: Dieses Token stammt aus einer US3-Version, die diese Seite noch nicht kennt.
+- id: nz_err_reserved
+  translation: Das Token ist beschädigt, Felder, die leer sein müssen, sind es nicht.
+- id: nz_err_blocksize
+  translation: Das Token nennt eine Blockgröße, die US3 nicht erlaubt.
+- id: nz_err_recovery
+  translation: Das Token nennt mehr als 100 % Reserve.
+- id: nz_err_extension
+  translation: Das Token nennt eine Dateiendung, die US3 nicht erlaubt.
+- id: nz_err_size
+  translation: Das Token nennt eine Größe, mit der diese Seite nicht umgehen kann.
+- id: nz_err_par2limit
+  translation: Der Reservesatz dieses Uploads ist zu groß für eine NZB.
+- id: nz_err_group
+  translation: Trag eine Newsgroup ein.
+- id: nz_err_foreign
+  translation: Das ist ein klassischer nzblnk-Link ohne US3-Token. Dein Downloader kann ihn direkt öffnen.
+- id: footer_nzb
+  translation: NZB erstellen
+- id: tb_nzb
+  translation: "Kein turbine zur Hand? {{ .Link }} für SABnzbd oder NZBGet."
+- id: tb_nzb_link
+  translation: Mach aus dem Token eine NZB
+- id: spec_nzb
+  translation: NZB aus einem Token erstellen

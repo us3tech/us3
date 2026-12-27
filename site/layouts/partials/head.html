@@ -17,5 +17,6 @@
 <meta name="twitter:card" content="summary_large_image">
 {{ partial "jsonld.html" . }}
 {{ with .OutputFormats.Get "markdown" }}<link rel="alternate" type="text/markdown" href="{{ .RelPermalink }}">
-{{ end }}{{ $js := resources.Get "js/site.js" | minify | fingerprint }}
+{{ end }}{{ if eq .Path "/nzb" }}{{/* The token never leaves the page: the browser refuses any connection (docs/website-design.md §6.6). */}}<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; base-uri 'none'">
+{{ end }}{{ $js := slice (resources.Get "js/site.js") (resources.Get "js/nzb.js") | resources.Concat "js/site.js" | minify | fingerprint }}
 <script type="module" src="{{ $js.RelPermalink }}" integrity="{{ $js.Data.Integrity }}"></script>

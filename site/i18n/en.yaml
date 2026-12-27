@@ -424,3 +424,105 @@
   translation: "Update later"
 - id: help_docker_4_body
   translation: "Pull the image again with <code>docker pull {{ .Image }}</code>, remove the container with <code>docker rm -f turbine</code> and start it as in step 2. Your settings stay in the volume."
+- id: nz_eyebrow
+  translation: "Tool · Specification §11, §13.6"
+- id: nz_title
+  translation: Make an NZB from a US3 token
+- id: nz_lead
+  translation: For downloaders that don't speak US3, such as SABnzbd or NZBGet. Paste a token or an nzblnk link and this page works out the matching NZB, for files (version 1) and folders (version 2) alike.
+- id: nz_offline_title
+  translation: Runs entirely in your browser.
+- id: nz_offline_body
+  translation: "Your token never leaves this computer: no server, no tracking, works offline too. Check it in the network tab."
+- id: nz_input_label
+  translation: Token or nzblnk link
+- id: nz_group
+  translation: Newsgroup
+- id: nz_name
+  translation: NZB name
+- id: nz_name_placeholder
+  translation: from the link
+- id: nz_password
+  translation: Write the password into the NZB so the downloader extracts on its own
+- id: nz_group_hint
+  translation: The newsgroup isn't in the token. Downloaders fetch articles by their message ID, so the group rarely matters.
+- id: nz_noscript
+  translation: This page computes the NZB with JavaScript in your browser. Turn JavaScript on to use it.
+- id: nz_busy
+  translation: Computing…
+- id: nz_kind_file
+  translation: File
+- id: nz_kind_folder
+  translation: Folder
+- id: nz_articles
+  translation: "%s segments + %p PAR2"
+- id: nz_fact_content
+  translation: Content
+- id: nz_fact_size
+  translation: Size
+- id: nz_fact_articles
+  translation: Articles
+- id: nz_save
+  translation: Save NZB
+- id: nz_copy
+  translation: Copy XML
+- id: nz_pw_note
+  translation: Heads up, the password is in the XML!
+- id: nz_how_title
+  translation: How this works without a server
+- id: nz_how_1_title
+  translation: Everything is in the token
+- id: nz_how_1_body
+  translation: Size, block size and recovery are part of the token itself. The number of articles follows from them.
+- id: nz_how_1_link
+  translation: "§1 Token"
+- id: nz_how_2_title
+  translation: Message IDs are computed
+- id: nz_how_2_body
+  translation: Each ID is derived from the token with HMAC-SHA-256. Your browser does that with its built-in cryptography.
+- id: nz_how_2_link
+  translation: "§2, §3 Derivation"
+- id: nz_how_3_title
+  translation: The NZB is made locally
+- id: nz_how_3_body
+  translation: File, PAR2 recovery and password go into an NZB that is saved straight from the browser.
+- id: nz_how_3_link
+  translation: "§13.6 NZB"
+- id: nz_err_invalid
+  translation: This doesn't look like a US3 token. A token starts with us3, a link with nzblnk:.
+- id: nz_err_prefix
+  translation: This doesn't look like a US3 token. A token starts with us3, a link with nzblnk:.
+- id: nz_err_base64
+  translation: The token contains characters a token can't have. Was it copied in full?
+- id: nz_err_length
+  translation: The token is too short or too long. Was it copied in full?
+- id: nz_err_canonical
+  translation: The last character of the token is wrong. Was it copied in full?
+- id: nz_err_crc
+  translation: The token's checksum doesn't match. A character was probably lost or changed while copying.
+- id: nz_err_version
+  translation: This token comes from a US3 version this page doesn't know yet.
+- id: nz_err_reserved
+  translation: The token is damaged; fields that must be empty are not.
+- id: nz_err_blocksize
+  translation: The token names a block size outside what US3 allows.
+- id: nz_err_recovery
+  translation: The token names more than 100 % recovery.
+- id: nz_err_extension
+  translation: The token names a file extension US3 doesn't allow.
+- id: nz_err_size
+  translation: The token names a size this page can't handle.
+- id: nz_err_par2limit
+  translation: The recovery set of this upload is too large for an NZB.
+- id: nz_err_group
+  translation: Enter a newsgroup.
+- id: nz_err_foreign
+  translation: This is a classic nzblnk link without a US3 token. Your downloader can open it directly.
+- id: footer_nzb
+  translation: Make an NZB
+- id: tb_nzb
+  translation: "No turbine at hand? {{ .Link }} for SABnzbd or NZBGet."
+- id: tb_nzb_link
+  translation: Turn a token into an NZB
+- id: spec_nzb
+  translation: Make an NZB from a token

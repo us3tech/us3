@@ -728,7 +728,7 @@ func TestTurbinePage(t *testing.T) {
 func TestNavigationMarksTheCurrentPage(t *testing.T) {
 	pub := buildSite(t, nil)
 	for path, want := range map[string]string{
-		"de/turbine/index.html": "Anschauen", "pmpwrk/index.html": "Upload", "de/spec/v1/index.html": "Spezifikation",
+		"de/turbine/index.html": "Anschauen", "pmpwrk/index.html": "Upload", "de/spec/v1/index.html": "Spezifikation", "nzb/index.html": "Specification",
 	} {
 		if got := regexp.MustCompile(`aria-current="page">([^<]*)`).FindAllStringSubmatch(readPage(t, pub, path), -1); len(got) != 1 || got[0][1] != want {
 			t.Errorf("%s: current navigation entry is %v, want %q", path, got, want)

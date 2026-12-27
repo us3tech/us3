@@ -112,6 +112,7 @@ change.)*
 | What's new | `/changes/` | `/de/neu/` |
 | Specification, current | `/spec/v1/` | `/de/spec/v1/` |
 | Specification as Markdown | `/spec/v1/index.md` | `/de/spec/v1/index.md` |
+| Make an NZB (§6.6) | `/nzb/` | `/de/nzb/` |
 
 `/spec/` redirects to the current version. A later v2 gets `/spec/v2/`; v1
 stays where it is. Every page links its counterpart in the other language;
@@ -125,7 +126,7 @@ the footer carries it. The header has a plain background, never the
 pattern.
 
 Footer on every page: "US3 is open source under AGPL-3.0; the specification
-under CC BY 4.0. Source on GitHub."
+under CC BY 4.0. Source on GitHub.", and a link to *Make an NZB* (§6.6).
 
 ## 5. Look
 
@@ -293,6 +294,32 @@ generate prose. The "coming soon" block is a short list in
 `data/upcoming.yaml` with German and English per item, edited by hand and
 emptied as things ship.
 
+### 6.6 Make an NZB
+
+A tool for someone who has a token but no turbine: paste a token or an
+nzblnk link, get the NZB that `pmpwrk nzb` would write, for SABnzbd or
+NZBGet. Not in the header (it is a side door, and a fourth tab does not
+fit a phone); the header marks *Specification* while it is open. Linked
+from the footer, the turbine page and the spec's meta column.
+
+- **Everything happens in the browser.** The token is the key; it never
+  leaves the page. The page carries a Content-Security-Policy meta tag
+  with `connect-src 'none'`, so the browser itself refuses every fetch
+  — the promise in the green box is enforced, not only stated.
+- **Same bytes as pmpwrk.** `assets/js/nzb.js` ports `token.ParseToken`,
+  the derivations of Spec §2/§3, `par2.NewGeometry`/`PostedLayout` and
+  `nzb.Write`, down to encoding/xml's escaping and its empty `<head>`.
+  `site/nzb_test.go` runs it under node against `internal/shared/nzb`
+  for edge sizes, M > 1, recovery 0 to 100 and hostile newsgroup names,
+  checks that every token the Go parser refuses is refused, and drives
+  the built page in Chrome.
+- One panel: input on top, newsgroup, NZB name and the password checkbox
+  in a row beneath, the result under a rule once something is pasted.
+  The file name is the last title level with spaces as `_`; the poster
+  is pmpwrk's default. No sample tokens on the page: a sample would be
+  downloaded and found broken.
+- Without JavaScript a `<noscript>` line says the page needs it.
+
 ## 7. Downloads
 
 | Platform | Primary (accent cards) | Secondary | Notes |
@@ -346,7 +373,9 @@ JS, no framework, one file:
    the user agent; if unsure, nothing is preselected.
 3. The copy button of the brew line.
 
-The changelog filter is the fourth; without JS all entries show.
+The changelog filter is the fourth; without JS all entries show. The NZB
+page (§6.6) is the one page that needs JavaScript; its code sits in
+`assets/js/nzb.js` and is bundled into the same file.
 
 ## 9. Release data
 

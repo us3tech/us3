@@ -28,6 +28,7 @@
 <span>{{ with $date }}{{ i18n "spec_stand" }} {{ . }}{{ end }}{{ with $revision }} · Revision {{ . }}{{ end }}{{ with $commit }} · <span class="spec-commit">Commit <a href="{{ $history }}"><code>{{ . }}</code></a></span>{{ end }}</span>
 <span>{{ with $md }}<a href="{{ .RelPermalink }}">{{ i18n "spec_as_markdown" }}</a>{{ end }}{{ range .Translations }} · <a href="{{ .RelPermalink }}" hreflang="{{ .Language.Lang }}">{{ i18n "spec_other_language" }}</a>{{ end }}</span>
 <span><a href="{{ $history }}">{{ i18n "spec_history" }}</a></span>
+<span><a href="{{ "/nzb/" | relLangURL }}">{{ i18n "spec_nzb" }}</a></span>
 </div>
 </section>
 

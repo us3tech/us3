@@ -1,0 +1,65 @@
+{{ define "main" }}
+<div class="pattern">
+<section class="wrap nz-hero">
+<div class="nz-intro">
+<span class="nz-eyebrow">{{ i18n "nz_eyebrow" }}</span>
+<h1>{{ i18n "nz_title" }}</h1>
+<p class="lead">{{ i18n "nz_lead" }}</p>
+</div>
+<aside class="nz-offline">
+<div class="nz-offline-top"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2.5"/></svg><strong>{{ i18n "nz_offline_title" }}</strong></div>
+<span>{{ i18n "nz_offline_body" }}</span>
+</aside>
+</section>
+</div>
+
+<section class="wrap nz-tool">
+<div class="nz-card" id="nzb-tool"
+ data-version="{{ i18n "version_label" }}"
+ data-kind-file="{{ i18n "nz_kind_file" }}" data-kind-folder="{{ i18n "nz_kind_folder" }}"
+ data-articles="{{ i18n "nz_articles" }}"
+ {{- range slice "invalid" "prefix" "base64" "length" "canonical" "crc" "version" "reserved" "blocksize" "recovery" "extension" "size" "par2limit" "group" "foreign" }}
+ data-msg-{{ . }}="{{ i18n (printf "nz_err_%s" .) }}"
+ {{- end }}>
+<label class="nz-label" for="nzb-input">{{ i18n "nz_input_label" }}</label>
+<textarea class="nz-input" id="nzb-input" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="nzblnk:?t=…&amp;h=us3A…"></textarea>
+<div class="nz-opts">
+<label class="nz-field">{{ i18n "nz_group" }}<input id="nzb-group" value="alt.binaries.test" spellcheck="false" autocomplete="off"></label>
+<label class="nz-field">{{ i18n "nz_name" }}<input id="nzb-name" placeholder="{{ i18n "nz_name_placeholder" }}" spellcheck="false" autocomplete="off"></label>
+<label class="nz-check"><input type="checkbox" id="nzb-password" checked> <span>{{ i18n "nz_password" }}</span></label>
+</div>
+<p class="nz-hint">{{ i18n "nz_group_hint" }}</p>
+<noscript><p class="nz-error">{{ i18n "nz_noscript" }}</p></noscript>
+<div class="nz-result" id="nzb-result" aria-live="polite" hidden>
+<p class="nz-error" data-state="error" id="nzb-error" hidden></p>
+<p class="nz-hint" data-state="busy" hidden>{{ i18n "nz_busy" }}</p>
+<div class="nz-done" data-state="done" hidden>
+<div><span class="nz-file" id="nzb-file"></span><span class="nz-badge" id="nzb-version"></span></div>
+<dl class="nz-facts">
+<dt>{{ i18n "nz_fact_content" }}</dt><dd id="nzb-kind"></dd>
+<dt>{{ i18n "nz_fact_size" }}</dt><dd id="nzb-size"></dd>
+<dt>{{ i18n "nz_fact_articles" }}</dt><dd id="nzb-articles"></dd>
+</dl>
+<div class="nz-buttons">
+<button type="button" class="btn btn-primary" id="nzb-save">{{ i18n "nz_save" }}</button>
+<button type="button" class="btn" id="nzb-copy" data-done="{{ i18n "dl_copied" }}">{{ i18n "nz_copy" }}</button>
+</div>
+<p class="nz-warn" id="nzb-pw-note">{{ i18n "nz_pw_note" }}</p>
+<pre class="nz-xml" id="nzb-xml"></pre>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap band-inner">
+<h2 class="h-section">{{ i18n "nz_how_title" }}</h2>
+<ol class="nz-how">
+{{- range $i, $a := slice "#s1" "#s3" "#s13.6" }}
+{{- $n := add $i 1 }}
+<li><span class="way-num" aria-hidden="true">{{ $n }}</span><div><strong>{{ i18n (printf "nz_how_%d_title" $n) }}</strong><p>{{ i18n (printf "nz_how_%d_body" $n) }}</p><a href="{{ "/spec/v1/" | relLangURL }}{{ $a }}">{{ i18n (printf "nz_how_%d_link" $n) }}</a></div></li>
+{{- end }}
+</ol>
+</div>
+</section>
+{{ end }}
