@@ -1,8 +1,11 @@
 # US3
 
-US3 stores a media file as an AES-256-encrypted, 7-Zip-compatible ZIP stream
-on Usenet, directly streamable, without an NZB and without an indexer.
-Everything hangs off a single token; location and key are both encoded in it.
+US3 stores a media file or a whole folder on Usenet, AES-256-encrypted and
+directly streamable, without an NZB and without an indexer. A single file goes
+up as a 7-Zip-compatible ZIP stream (format version 1), a folder (a film with
+its subtitles, a season, an audiobook) as one encrypted 7z stream with its
+file names encrypted too (format version 2). Everything hangs off a single
+token; location and key are both encoded in it.
 Two tools make up the project: **`pmpwrk`** posts and maintains, **`turbine`**
 streams, downloads and serves the library as a WebDAV share. Project site:
 <https://us3.tech>. The specification is at <https://us3.tech/spec/> and lives
@@ -10,9 +13,19 @@ in [`spec/`](spec/) (German and English).
 
 ## Downloads
 
-Release builds for Windows (amd64, arm64) and macOS (arm64) are on the
+Release builds are on the
 [Releases](https://github.com/us3tech/us3/releases) page and linked from
-<https://us3.tech>. See [Release](#release) for how they are built.
+<https://us3.tech>:
+
+| Platform | Packages |
+|---|---|
+| Windows (amd64, arm64) | MSI installer, ZIP |
+| macOS (Apple silicon) | DMG, ZIP, Homebrew: `brew install --cask us3tech/tap/turbine` (and `…/pmpwrk`) |
+| Linux (amd64, arm64) | `.deb`, `.rpm`, `.tar.gz` |
+| Docker (amd64, arm64) | `ghcr.io/us3tech/turbine`, `ghcr.io/us3tech/pmpwrk` ([`docs/docker.md`](docs/docker.md)) |
+| Synology (DSM 7, turbine) | `.spk`, or the package source `https://us3.tech/dsm/` ([`docs/synology.md`](docs/synology.md)) |
+
+See [Release](#release) for how they are built.
 
 ## Building from source
 
@@ -56,13 +69,8 @@ Posted articles cannot be taken back. Use a test group such as
 Two tools, one module: **`pmpwrk`** posts and maintains, **`turbine`** watches.
 Anyone who only watches doesn't need `pmpwrk` — and vice versa.
 
-`pmpwrk` also runs on Windows, as a desktop app with a tray icon and start at
-login; see [Release](#release).
-
-```sh
-make            # → bin/pmpwrk and bin/turbine
-make synology   # → bin/turbine-linux-amd64, static
-```
+Both also run as desktop apps on Windows and macOS, with a tray or menu bar
+icon and start at login; see [pmpwrk on a desktop](#pmpwrk-on-a-desktop).
 
 ### pmpwrk — upload and maintain
 
@@ -143,8 +151,9 @@ whatever lands in `InDir` is uploaded on its own once the file size has been
 unchanged for `Watch.SettleSeconds`, and then moved to `DoneDir` — across
 filesystem boundaries too, which is the normal case on a NAS with several
 volumes. A file the service turns down (wrong extension, empty) becomes a
-visible rejected job rather than just a log line. US3 v1 carries three
-characters of extension; `.mpeg`, `.m2ts`, `.webm`, `.mk3d` and `.qt` are
+visible rejected job rather than just a log line. Folders arrive the same
+way; see [Uploading a folder](#uploading-a-folder). For a single file under
+`Upload.Format = 1`, US3 v1 carries three characters of extension; `.mpeg`, `.m2ts`, `.webm`, `.mk3d` and `.qt` are
 mapped onto `mpg`, `mts`, `mkv` and `mov`, anything else without a
 three-character equivalent (`.ts`, `.divx`) is turned down. With
 `Watch.Mode = manual` (a first start's choice — posted articles cannot be
@@ -208,7 +217,7 @@ environment, e.g. through a secret manager.
 
 #### pmpwrk on a desktop
 
-Started on a Mac or a Linux desktop without a terminal — a double click on a
+Started on a Mac, on Windows or on a Linux desktop without a terminal — a double click on a
 bundle, say — `pmpwrk serve` runs in desktop mode (on Linux this also needs
 a display). It shows an icon in the menu bar with a status line, Pause or
 Continue, Open pmpwrk and Quit, opens the page in the browser, writes its log
@@ -260,6 +269,7 @@ The commands below reach the same library and news server from a terminal:
 US3_ACCESS=user:password ./bin/turbine stream <token>   # http://localhost:8080/
 US3_ACCESS=user:password ./bin/turbine stream -addr 0.0.0.0:8080 <token>   # for the network, without a password
 ./bin/turbine fetch -o film.zip <token>     # everything at once
+./bin/turbine fetch -o Holiday.2026.7z <token>   # a folder token: the 7z for 7-Zip
 ```
 
 `stream` and `dav` fill a definitively lost segment with zeros instead of
@@ -361,14 +371,21 @@ cmd/us3probe/                   probe for server behavior, not production code
 |---|---|
 | `internal/shared/token` | reads and generates the token, all derivations (password, salt, message IDs, article name) |
 | `internal/shared/zipaes` | writes the ZIP stream as WinZip AE-2; `Reader` serves arbitrary video ranges |
+| `internal/shared/sevenz` | reads and writes the version 2 stream: a folder as one encrypted 7z archive (Spec §13) |
 | `internal/shared/yenc` | article encoding, with complete escaping |
 | `internal/shared/par2` | PAR2 generation in a single pass, GF(2¹⁶) |
 | `internal/shared/nntp` | as much NNTP as is needed |
 | `internal/shared/source` | fetches articles and finds repaired generations along the way |
+| `internal/shared/segwin` | fetches segments on demand: cached, read ahead, a lost one filled with zeros where allowed |
 | `internal/shared/nzb` | NZB 1.1 for classic downloaders, password in the header |
+| `internal/shared/nzblnk` | the `nzblnk:` links: a title and a token (Spec §11) |
+| `internal/shared/webui`, `desktop`, `i18n` | both tools' web interface, tray and dialogs, and messages in English or German |
 | `internal/shared/cli` | access, token parsing, and the subcommands both tools carry |
 | `internal/pumpwerk/upload` | ties everything together into one pass |
+| `internal/pumpwerk/daemon` | the service: jobs one after another, the watcher, the aftercare |
 | `internal/pumpwerk/health` | inventory: what's missing, can it be recovered from PAR2? |
+| `internal/pumpwerk/rescue` | rebuilds lost segments from the PAR2 set when the source is gone |
+| `internal/pumpwerk/web`, `api` | the web interface and the REST interface |
 | `internal/turbine/stream` | HTTP with range requests, for VLC and Infuse; a folder as a list |
 | `internal/turbine/library` | the link file, its tree, and the access file |
 | `internal/turbine/pool` | NNTP connections shared by every entry |
@@ -376,19 +393,24 @@ cmd/us3probe/                   probe for server behavior, not production code
 | `internal/turbine/shelf` | the library as front ends see it: entries, sizes from tokens, shared readers |
 | `internal/turbine/mount` | the library as a read-only FUSE folder (Linux) |
 | `internal/turbine/handler` | the `nzblnk:` handler and the notification, per system |
+| `internal/turbine/web` | `turbine serve`: library, status and settings pages, WebDAV and the mount on one shelf |
 
 `shared` knows neither `pumpwerk` nor `turbine`; the two don't know each
 other either. What both need moves into `shared` — never sideways.
 
-The source file is read **exactly once**. ZIP stream, encryption, chunking,
-yEnc, and upload run in a single pass; PAR2 computes alongside on all cores.
-Nothing touches disk.
+The source (file or folder) is read **exactly once**. ZIP or 7z stream,
+encryption, chunking, yEnc, and upload run in a single pass; PAR2 computes
+alongside on all cores. Nothing touches disk. The one exception: a recovery
+set too large for the PAR2 memory budget is computed in further passes over
+the source, which reproduce the stream byte for byte and post nothing.
 
 ## Release
 
-`make release` builds both tools for Windows (amd64 and arm64) and macOS
-(arm64 only, no Intel Mac build) and writes six ZIPs plus `release.json` to `dist/`: `pmpwrk-<ver>-windows-amd64.zip`,
-`turbine-<ver>-macos-arm64.zip` and so on. The version comes from
+`make release` builds both tools for Windows (amd64 and arm64), macOS (arm64
+only, no Intel Mac build) and Linux (amd64 and arm64) and writes the packages
+this machine can build plus `release.json` to `dist/`: ZIPs for Windows and
+macOS, on macOS also the DMGs, and `.tar.gz`, `.deb` and `.rpm` for Linux,
+named like `turbine-<ver>-macos-arm64.zip`. The version comes from
 `git describe --tags --always --dirty` (`VERSION=v0.1.0 make release` to
 override); the ZIP names drop the leading `v`. The macOS ZIPs hold the
 `.app` bundle, ad-hoc signed where `codesign` works; every ZIP carries a
@@ -396,10 +418,12 @@ bilingual `README.txt`. `make clean` removes `dist/`. On Windows the
 executables are unsigned; the ZIP's README explains SmartScreen and Smart App
 Control. Design and decisions: [`docs/release-design.md`](docs/release-design.md).
 
-Pushing a tag `v*` runs `.github/workflows/release.yml`: it builds on macOS with
-`make release VERSION=<tag without v>` and publishes the six ZIPs and
-`release.json` as a GitHub release (tags with a `-`, such as `v0.2.0-rc1`, become
-pre-releases and never "latest"). The website at us3.tech
+Pushing a tag `v*` runs `.github/workflows/release.yml`: one job per runner
+builds the Linux and Windows packages and the Synology `.spk` (Ubuntu), the
+macOS ZIPs and DMGs (macOS) and the MSIs (Windows, WiX); then the Docker
+images go to `ghcr.io`, and everything plus `release.json` is published as a
+GitHub release (tags with a `-`, such as `v0.2.0-rc.1`, become pre-releases
+and never "latest") and the Homebrew tap is bumped. The website at us3.tech
 (`.github/workflows/site.yml`, `make site`) reads that `release.json` at build
 time and links the downloads; the release workflow dispatches the site build
 after a stable release (a release published by hand triggers it via the release event).
@@ -411,11 +435,12 @@ posts it again. Message IDs are globally unique, and a repost under the same
 ID is rejected — so the reposted article lands at a higher **generation**,
 and the reader looks for it there automatically (Spec §6).
 
-Repair here does not mean PAR2: as long as the source file exists, the ZIP
-stream is bit-for-bit reproducible from source and token. One pass suffices,
-and only what's missing gets posted. PAR2 is only needed once the source is
-gone — its real value is that classic clients can repair the download
-**themselves**, without a token and without us.
+Repair here does not mean PAR2: as long as the source file or folder exists,
+the stream is bit-for-bit reproducible from source and token. One pass
+suffices, and only what's missing gets posted. PAR2 is only needed once the
+source is gone: pmpwrk can then rebuild lost segments from it, and classic
+clients can repair the download **themselves**, without a token and without
+us.
 
 ## Evidence
 
@@ -423,6 +448,8 @@ Every building block was checked individually against an independent reference
 before being assembled — the findings live in [`docs/`](docs/):
 
 - **ZIP/AES** against 7-Zip 26.02: integrity, metadata, content bit-identical
+- **7z (format version 2)** against 7-Zip: encrypted headers and names, every
+  file's CRC, content bit-identical ([`docs/spike-7z.md`](docs/spike-7z.md))
 - **PAR2** against par2cmdline 1.3.0 (C++, shares no code with us): verifies
   and repairs a destroyed block bit-identically; additionally against `gopar`
 - **yEnc** through the real Usenet: posted, fetched back, bit-identical
