@@ -110,12 +110,16 @@ change.)*
 | pmpwrk explained | `/pmpwrk/` | `/de/pmpwrk/` |
 | Installing turbine | `/help/` | `/de/hilfe/` |
 | What's new | `/changes/` | `/de/neu/` |
-| Specification, current | `/spec/v1/` | `/de/spec/v1/` |
-| Specification as Markdown | `/spec/v1/index.md` | `/de/spec/v1/index.md` |
+| Specification | `/spec/` | `/de/spec/` |
+| Specification as Markdown | `/spec/index.md` | `/de/spec/index.md` |
 | Make an NZB (§6.6) | `/nzb/` | `/de/nzb/` |
 
-`/spec/` redirects to the current version. A later v2 gets `/spec/v2/`; v1
-stays where it is. Every page links its counterpart in the other language;
+The specification has no version in its address: one document describes
+every format version side by side (version 2, the folder, is section 13 and
+leaves version 1 untouched), so a `/spec/v2/` would announce a replacement
+that does not exist. Its first address, `/spec/v1/`, stays as a redirect;
+the alias template (`layouts/alias.html`) carries the fragment over, since
+a meta refresh alone drops it and old links point at sections. Every page links its counterpart in the other language;
 the switcher in the header goes there, not to the start page.
 
 Header on every page: the US3 mark (fingerprint S) and the US3 wordmark as
@@ -208,8 +212,8 @@ a rewrite.
 3. **pmpwrk** and **Specification** tiles side by side, same head layout
    ("02 · Hochladen", "03 · Format"; the spec tile's icon is the mark). pmpwrk:
    "Zum vollautomatischen Hochladen eigener Videos. …"; spec:
-   "Token, Schlüsselableitung, Message-IDs, ZIP-Aufbau, PAR2. …" with the
-   address `us3.tech/spec/v1` as the link.
+   "Token, Schlüsselableitung, Message-IDs, ZIP- und 7z-Aufbau, PAR2. …" with
+   the address `us3.tech/spec` as the link.
 4. **How US3 works**, four steps with coloured top rules: Ein Token ·
    Verschlüsselt, im Fluss · Mit Reserve · Sofort abspielen. No example file
    line.
@@ -246,28 +250,30 @@ keeps the source.
    phone, never sticky), the rendered spec right, at most 760 px wide.
 
 The body is `spec/US3-SPEC.md` and `spec/US3-SPEC.en.md` **byte for byte**;
-the page adds front matter and chrome, never edits text. The version line
-("Version 1 — Entwurf, Stand …") is read from the file, so the page says
+the page adds front matter (through the cascade in `hugo.toml`) and chrome,
+never edits text. The status line ("Formatversionen 1 und 2 — Entwurf,
+Stand …") is read from the file, so the page says
 "draft" until the file does not.
 
-All eleven sections are shown; the "§1 → §8" boxes are only the overview.
+All sections are shown; the "§1 → §8" boxes are only the overview.
 The `#` title line becomes the page title and gets no anchor.
 
 In the rendered page the section number moves out of the heading text into
-the "§7.1" link beside it (as in the mockup); `/spec/v1/index.md` keeps the
+the "§7.1" link beside it (as in the mockup); `/spec/index.md` keeps the
 file verbatim.
 
-While the file says "Entwurf" / "Draft", `/spec/v1/` follows `main`: the
+While the file says "Entwurf" / "Draft", `/spec/` follows `main`: the
 page shows the file's "Stand" date and the short hash of the last commit
 that touched the file, linked to its history, so a citation can name the
-exact text. v1 is frozen when the owner marks it final; after that only
-errata change it, and a new major goes to `/spec/v2/`.
+exact text. When the owner marks it final, the text of that day gets a
+dated snapshot under its own address, and `/spec/` goes on following
+`main`; a dated address cannot be mistaken for a format version.
 
 **Anchors follow section numbers**, not wording: `## 7. PAR2-Redundanz` gets
 `id="s7"`, `### 7.1 Blockgeometrie` gets `id="s7.1"`, the same in both
-languages, so `…/spec/v1/#s7.1` survives a rewording and works across the
+languages, so `…/spec/#s7.1` survives a rewording and works across the
 switch. Each heading shows a `§` link to itself. Spec cross-references
-("Abschnitt 9.1", "section 9.1") stay as plain text in v1; linking them is
+("Abschnitt 9.1", "section 9.1") stay as plain text; linking them is
 left for later.
 
 ### 6.4 Installing turbine

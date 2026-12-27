@@ -37,7 +37,7 @@
 - id: tile_spec_title
   translation: "Spezifikation"
 - id: tile_spec_body
-  translation: "Token, Schlüsselableitung, Message-IDs, ZIP-Aufbau, PAR2. Vollständig und offen beschrieben, auf Deutsch und Englisch, damit jeder eigene Werkzeuge bauen kann."
+  translation: "Token, Schlüsselableitung, Message-IDs, ZIP- und 7z-Aufbau, PAR2. Vollständig und offen beschrieben, auf Deutsch und Englisch, damit jeder eigene Werkzeuge bauen kann."
 - id: how_title
   translation: "So funktioniert US3"
 - id: how_1_title
@@ -129,7 +129,7 @@
 - id: spec_hero_title
   translation: "Ein Token. Daraus folgt alles andere."
 - id: spec_hero_body
-  translation: "US3 beschreibt, wie eine einzelne Datei als verschlüsselter ZIP-Strom im Usenet liegt, sodass sie sich direkt abspielen lässt und trotzdem ein gewöhnliches ZIP bleibt. Wo jedes Stück liegt und wie es aufgeht, wird aus einem einzigen Geheimnis berechnet."
+  translation: "US3 beschreibt, wie eine Datei oder ein ganzer Ordner als verschlüsselter Strom im Usenet liegt, sodass er sich direkt abspielen lässt und trotzdem ein gewöhnliches ZIP- oder 7z-Archiv bleibt. Wo jedes Stück liegt und wie es aufgeht, wird aus einem einzigen Geheimnis berechnet."
 - id: spec_stand
   translation: "Stand"
 - id: spec_as_markdown
@@ -149,7 +149,7 @@
 - id: spec_path_2_body
   translation: "ZIP-Passwort und Message-IDs per HMAC-SHA-256"
 - id: spec_path_3_title
-  translation: "ZIP-Strom"
+  translation: "ZIP- oder 7z-Strom"
 - id: spec_path_3_body
   translation: "AES-256, in gleich große Artikel geteilt, yEnc"
 - id: spec_path_4_title
@@ -171,7 +171,7 @@
 - id: spec_prop_3_title
   translation: "Rückwärtskompatibel"
 - id: spec_prop_3_body
-  translation: "Alle Artikel der Reihe nach sind eine gültige ZIP-Datei nach WinZip AE-2. 7-Zip öffnet sie mit dem abgeleiteten Passwort."
+  translation: "Alle Artikel der Reihe nach sind eine gültige ZIP-Datei nach WinZip AE-2, bei einem Ordner ein gültiges 7z-Archiv. 7-Zip öffnet beides mit dem abgeleiteten Passwort."
 - id: spec_toc
   translation: "Inhalt"
 - id: spec_toc_aria

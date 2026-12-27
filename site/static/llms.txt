@@ -1,13 +1,13 @@
 # US3
 
-> US3 (Usenet Simplified Streaming) is an open format for storing a video file on Usenet, encrypted, so that it can be played back from the first second without downloading it first. Two free, open-source tools implement it: pmpwrk uploads and looks after files, turbine plays them.
+> US3 (Usenet Simplified Streaming) is an open format for storing a video file, or a folder such as a film with its subtitles, on Usenet, encrypted, so that it can be played back from the first second without downloading it first. Two free, open-source tools implement it: pmpwrk uploads and looks after files, turbine plays them.
 
 How it works:
 
 - A random token is the only secret. The encryption key and the locations of all articles are derived from it.
-- The file becomes an ordinary AES-256 encrypted ZIP (WinZip AE-2), split into Usenet articles and posted in one pass, with PAR2 recovery data alongside.
+- A file becomes an ordinary AES-256 encrypted ZIP (WinZip AE-2), a folder an encrypted 7z archive, split into Usenet articles and posted in one pass, with PAR2 recovery data alongside.
 - To play, turbine computes which article holds any given position in the video and fetches only that one, so playback and seeking start within seconds.
-- Without the US3 tools, all articles in order still form a normal encrypted ZIP that 7-Zip opens with the password.
+- Without the US3 tools, all articles in order still form a normal encrypted ZIP (a single file) or 7z archive (a folder) that 7-Zip opens with the password.
 
 What US3 is not: there is no catalogue, no index and no search. US3 stores and plays what you upload yourself or receive a link for, for example backups of your own films. Who may post which content is governed by copyright law and the terms of the Usenet provider. Users bring their own account with any Usenet provider that offers encrypted connections.
 
@@ -15,8 +15,8 @@ The site is available in English and German (German pages under /de/).
 
 ## Specification
 
-- [US3 specification v1 (Markdown, English)](https://us3.tech/spec/v1/index.md): the complete format: token, key derivation, article naming, ZIP/AES layout, PAR2 recovery, links
-- [US3-Spezifikation v1 (Markdown, German)](https://us3.tech/de/spec/v1/index.md): the German original, identical in content
+- [US3 specification (Markdown, English)](https://us3.tech/spec/index.md): the complete format, both versions: token, key derivation, article naming, ZIP/AES layout, PAR2 recovery, links, and a folder as a 7z stream (version 2)
+- [US3-Spezifikation (Markdown, German)](https://us3.tech/de/spec/index.md): the German original, identical in content
 
 ## Tools
 

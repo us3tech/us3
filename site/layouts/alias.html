@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="{{ site.Language.Lang }}">
+<head>
+<title>{{ .Permalink }}</title>
+<link rel="canonical" href="{{ .Permalink }}">
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+{{/* A meta refresh drops the fragment, so an old link to /spec/v1/#s7.1 would land at the top; the script carries it over (design §6). */}}
+<script>location.replace({{ .Permalink }} + location.hash)</script>
+<meta http-equiv="refresh" content="0; url={{ .Permalink }}">
+</head>
+</html>

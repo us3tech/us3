@@ -10,7 +10,7 @@
 <div class="nav-links">
 <a href="{{ "/turbine/" | relLangURL }}"{{ if hasPrefix $page.Path "/turbine" }} aria-current="page"{{ end }}>{{ i18n "nav_watch" }}</a>
 <a href="{{ "/pmpwrk/" | relLangURL }}"{{ if hasPrefix $page.Path "/pmpwrk" }} aria-current="page"{{ end }}>{{ i18n "nav_upload" }}</a>
-<a href="{{ "/spec/v1/" | relLangURL }}"{{ if or (hasPrefix $page.Path "/spec") (eq $page.Path "/nzb") }} aria-current="page"{{ end }}>{{ i18n "nav_spec" }}</a>
+<a href="{{ "/spec/" | relLangURL }}"{{ if or (hasPrefix $page.Path "/spec") (eq $page.Path "/nzb") }} aria-current="page"{{ end }}>{{ i18n "nav_spec" }}</a>
 </div>
 <div class="lang-switch" role="group" aria-label="{{ i18n "language_aria" }}">
 {{- range hugo.Sites }}

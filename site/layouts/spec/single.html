@@ -1,7 +1,8 @@
 {{ define "main" }}
 {{ $raw := .RawContent }}
 {{ $version := "" }}{{ $status := "" }}{{ $date := "" }}{{ $revision := "" }}
-{{ with findRESubmatch `\*\*Version (\d+) — ([^,*]+),[^*]*?(\d{4}-\d{2}-\d{2})\*\*` $raw 1 }}
+{{/* "**Format versions 1 and 2 — Draft, 2026-12-12**": the versions the document describes, its status, its date. */}}
+{{ with findRESubmatch `\*\*((?:Format versions?|Formatversion(?:en)?) [^—*]+?) — ([^,*]+),[^*]*?(\d{4}-\d{2}-\d{2})\*\*` $raw 1 }}
 {{ $m := index . 0 }}{{ $version = index $m 1 }}{{ $status = index $m 2 }}{{ $date = index $m 3 }}
 {{ end }}
 {{ with findRESubmatch `(?i)\(revision (\d+)` $raw 1 }}{{ $revision = index (index . 0) 1 }}{{ end }}
@@ -24,7 +25,7 @@
 <p class="lead">{{ i18n "spec_hero_body" }}</p>
 </div>
 <div class="spec-meta">
-{{ with $version }}<span class="spec-version">{{ i18n "version_label" }} {{ . }}{{ with $status }}, {{ . }}{{ end }}</span>{{ end }}
+{{ with $version }}<span class="spec-version">{{ . }}{{ with $status }}, {{ . }}{{ end }}</span>{{ end }}
 <span>{{ with $date }}{{ i18n "spec_stand" }} {{ . }}{{ end }}{{ with $revision }} · Revision {{ . }}{{ end }}{{ with $commit }} · <span class="spec-commit">Commit <a href="{{ $history }}"><code>{{ . }}</code></a></span>{{ end }}</span>
 <span>{{ with $md }}<a href="{{ .RelPermalink }}">{{ i18n "spec_as_markdown" }}</a>{{ end }}{{ range .Translations }} · <a href="{{ .RelPermalink }}" hreflang="{{ .Language.Lang }}">{{ i18n "spec_other_language" }}</a>{{ end }}</span>
 <span><a href="{{ $history }}">{{ i18n "spec_history" }}</a></span>

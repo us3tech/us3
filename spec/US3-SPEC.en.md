@@ -1,16 +1,19 @@
 # U/S3 — Usenet Simplified Streaming Specification (USSS / US3)
 
-**Version 1 — Draft, 2026-09-06** (revision 2: section 7 rewritten)
+**Format versions 1 and 2 — Draft, 2026-12-12** (revision 3: section 13 added)
 
-**Version 2 — 2026-12-12:** section 13 (a folder as a 7z stream); writing is
-implemented in pmpwrk, reading in turbine. Section 13.11 is still a draft.
+This document describes two format versions side by side. Version 1 stores a
+single file as a ZIP stream, version 2 (section 13) a folder as a 7z stream.
+Version 1 stays valid: a reader of version 1 needs nothing from section 13.
+Sections 12 and 13.11 describe what no implementation does yet.
 
-US3 defines a format for storing a single media file on Usenet as an
-AES-256-encrypted, 7-Zip-compatible ZIP stream, such that it is
+US3 defines a format for storing a media file or a folder on Usenet as an
+AES-256-encrypted, 7-Zip-compatible stream, such that it is
 
 1. **directly streamable** (random access via HTTP range → NNTP articles), and
 2. **legacy-compatible** (all articles concatenated in order = a valid ZIP
-   file that opens with standard tools + password).
+   file, in version 2 a valid 7z archive, that opens with standard tools +
+   password).
 
 All access — location *and* decryption — hinges on exactly one secret:
 the **US3 token**.

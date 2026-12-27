@@ -57,7 +57,7 @@
 <ol class="nz-how">
 {{- range $i, $a := slice "#s1" "#s3" "#s13.6" }}
 {{- $n := add $i 1 }}
-<li><span class="way-num" aria-hidden="true">{{ $n }}</span><div><strong>{{ i18n (printf "nz_how_%d_title" $n) }}</strong><p>{{ i18n (printf "nz_how_%d_body" $n) }}</p><a href="{{ "/spec/v1/" | relLangURL }}{{ $a }}">{{ i18n (printf "nz_how_%d_link" $n) }}</a></div></li>
+<li><span class="way-num" aria-hidden="true">{{ $n }}</span><div><strong>{{ i18n (printf "nz_how_%d_title" $n) }}</strong><p>{{ i18n (printf "nz_how_%d_body" $n) }}</p><a href="{{ "/spec/" | relLangURL }}{{ $a }}">{{ i18n (printf "nz_how_%d_link" $n) }}</a></div></li>
 {{- end }}
 </ol>
 </div>

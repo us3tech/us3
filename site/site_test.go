@@ -239,7 +239,7 @@ func TestStartPageCopy(t *testing.T) {
 		"Videos im Usenet ablegen. Verschlüsselt. Abspielbar ab der ersten Sekunde.",
 		"So funktioniert US3", "Gebaut, um zu bleiben",
 		"Und falls die US3-Werkzeuge mal nicht zur Hand sind:",
-		"Was US3 nicht ist", "us3.tech/spec/v1",
+		"Was US3 nicht ist", "us3.tech/spec",
 	} {
 		if !strings.Contains(de, s) {
 			t.Errorf("de/index.html lacks %q", s)
@@ -266,8 +266,8 @@ func TestStartPageCopy(t *testing.T) {
 func TestStartPageLinks(t *testing.T) {
 	pub := buildSite(t, nil)
 	want := map[string][]string{
-		"de/index.html": {"/de/neu/", "/de/hilfe/", "/de/pmpwrk/", "/de/spec/v1/"},
-		"index.html":    {"/changes/", "/help/", "/pmpwrk/", "/spec/v1/"},
+		"de/index.html": {"/de/neu/", "/de/hilfe/", "/de/pmpwrk/", "/de/spec/"},
+		"index.html":    {"/changes/", "/help/", "/pmpwrk/", "/spec/"},
 	}
 	for page, hrefs := range want {
 		body := readPage(t, pub, page)
@@ -535,14 +535,14 @@ func TestScriptIsExternalAndSingle(t *testing.T) {
 func TestSpecIsTheRepositoryText(t *testing.T) {
 	pub := buildSite(t, nil)
 	for _, c := range []struct{ md, page string }{
-		{"../spec/US3-SPEC.md", "de/spec/v1/index.md"},
-		{"../spec/US3-SPEC.en.md", "spec/v1/index.md"},
+		{"../spec/US3-SPEC.md", "de/spec/index.md"},
+		{"../spec/US3-SPEC.en.md", "spec/index.md"},
 	} {
 		if got, want := readPage(t, pub, c.page), string(mustRead(t, c.md)); got != want {
 			t.Errorf("%s differs from %s (%d vs %d bytes)", c.page, c.md, len(got), len(want))
 		}
 	}
-	for _, page := range []string{"spec/v1/index.html", "de/spec/v1/index.html"} {
+	for _, page := range []string{"spec/index.html", "de/spec/index.html"} {
 		if strings.Contains(readPage(t, pub, page), `class="spec-commit"`) {
 			t.Errorf("%s shows a commit although none was given", page)
 		}
@@ -553,8 +553,8 @@ func TestSpecAnchors(t *testing.T) {
 	pub := buildSite(t, nil)
 	numbered := regexp.MustCompile(`(?m)^#{2,3} \d`)
 	for _, c := range []struct{ md, page string }{
-		{"../spec/US3-SPEC.md", "de/spec/v1/index.html"},
-		{"../spec/US3-SPEC.en.md", "spec/v1/index.html"},
+		{"../spec/US3-SPEC.md", "de/spec/index.html"},
+		{"../spec/US3-SPEC.en.md", "spec/index.html"},
 	} {
 		page := readPage(t, pub, c.page)
 		for _, id := range []string{`id="s1"`, `id="s7.1"`, `id="s11"`, `id="s11.4"`} {
@@ -577,12 +577,12 @@ func TestSpecAnchors(t *testing.T) {
 
 func TestSpecDropsNothing(t *testing.T) {
 	pub := buildSite(t, nil)
-	for _, page := range []string{"spec/v1/index.html", "de/spec/v1/index.html"} {
+	for _, page := range []string{"spec/index.html", "de/spec/index.html"} {
 		if strings.Contains(readPage(t, pub, page), "raw HTML omitted") {
 			t.Errorf("%s omits raw HTML", page)
 		}
 	}
-	de := readPage(t, pub, "de/spec/v1/index.html")
+	de := readPage(t, pub, "de/spec/index.html")
 	for _, s := range []string{"https://nzblnk.info/", "tenerflxp2jcdw3sst47ehsm@qfp3gwjv.net"} {
 		if !strings.Contains(de, s) {
 			t.Errorf("de spec lacks %q", s)
@@ -601,8 +601,8 @@ func TestUnnumberedHeadingKeepsPlainAnchor(t *testing.T) {
 func TestSpecShowsStandAndCommit(t *testing.T) {
 	pub := buildSite(t, nil, "HUGO_PARAMS_SPECCOMMIT_DE=abc1234", "HUGO_PARAMS_SPECCOMMIT_EN=def5678")
 	for _, c := range []struct{ page, stand, commit, file string }{
-		{"de/spec/v1/index.html", "Stand 2026-09-06", "abc1234", "US3-SPEC.md"},
-		{"spec/v1/index.html", "As of 2026-09-06", "def5678", "US3-SPEC.en.md"},
+		{"de/spec/index.html", "Stand 2026-12-12", "abc1234", "US3-SPEC.md"},
+		{"spec/index.html", "As of 2026-12-12", "def5678", "US3-SPEC.en.md"},
 	} {
 		page := readPage(t, pub, c.page)
 		if !strings.Contains(page, c.stand) {
@@ -618,13 +618,13 @@ func TestSpecShowsStandAndCommit(t *testing.T) {
 
 func TestSpecPageChrome(t *testing.T) {
 	pub := buildSite(t, nil)
-	de := readPage(t, pub, "de/spec/v1/index.html")
-	en := readPage(t, pub, "spec/v1/index.html")
+	de := readPage(t, pub, "de/spec/index.html")
+	en := readPage(t, pub, "spec/index.html")
 	for _, s := range []string{
-		"Version 1, Entwurf", "Ein Token. Daraus folgt alles andere.",
-		"Revision 2", "Als Markdown", "English version", "Änderungen im Repository",
+		"Formatversionen 1 und 2, Entwurf", "Ein Token. Daraus folgt alles andere.",
+		"Revision 3", "Als Markdown", "English version", "Änderungen im Repository",
 		"Ableitung", "Abspielen", "Zustandslos", "Nicht verkettbar", "Rückwärtskompatibel",
-		"Lizenziert unter CC BY 4.0.", `href="/de/spec/v1/index.md"`, `href="/spec/v1/"`,
+		"Lizenziert unter CC BY 4.0.", `href="/de/spec/index.md"`, `href="/spec/"`,
 		"<title>U/S3 — Usenet Simplified Streaming Specification (USSS / US3) · US3</title>",
 	} {
 		if !strings.Contains(de, s) {
@@ -632,18 +632,23 @@ func TestSpecPageChrome(t *testing.T) {
 		}
 	}
 	for _, s := range []string{
-		"Version 1, Draft", "One token. Everything else follows from it.",
-		"Licensed under CC BY 4.0.", `href="/spec/v1/index.md"`, `href="/de/spec/v1/"`,
+		"Format versions 1 and 2, Draft", "One token. Everything else follows from it.",
+		"Licensed under CC BY 4.0.", `href="/spec/index.md"`, `href="/de/spec/"`,
 		"Stateless", "Unlinkable", "Backwards compatible",
 	} {
 		if !strings.Contains(en, s) {
 			t.Errorf("en spec lacks %q", s)
 		}
 	}
-	for page, target := range map[string]string{"spec/index.html": "/spec/v1/", "de/spec/index.html": "/de/spec/v1/"} {
+	// The first address, /spec/v1/, stays reachable; links into it carry a
+	// section anchor, which only the script keeps.
+	for page, target := range map[string]string{"spec/v1/index.html": "https://us3.tech/spec/", "de/spec/v1/index.html": "https://us3.tech/de/spec/"} {
 		body := readPage(t, pub, page)
 		if !strings.Contains(body, `http-equiv="refresh"`) || !strings.Contains(body, target) {
 			t.Errorf("%s does not redirect to %s", page, target)
+		}
+		if !strings.Contains(body, `location.replace("`+target+`" + location.hash)`) {
+			t.Errorf("%s drops the anchor on the way to %s", page, target)
 		}
 	}
 }
@@ -728,7 +733,7 @@ func TestTurbinePage(t *testing.T) {
 func TestNavigationMarksTheCurrentPage(t *testing.T) {
 	pub := buildSite(t, nil)
 	for path, want := range map[string]string{
-		"de/turbine/index.html": "Anschauen", "pmpwrk/index.html": "Upload", "de/spec/v1/index.html": "Spezifikation", "nzb/index.html": "Specification",
+		"de/turbine/index.html": "Anschauen", "pmpwrk/index.html": "Upload", "de/spec/index.html": "Spezifikation", "nzb/index.html": "Specification",
 	} {
 		if got := regexp.MustCompile(`aria-current="page">([^<]*)`).FindAllStringSubmatch(readPage(t, pub, path), -1); len(got) != 1 || got[0][1] != want {
 			t.Errorf("%s: current navigation entry is %v, want %q", path, got, want)
@@ -769,7 +774,7 @@ func TestMachineReadableDescriptions(t *testing.T) {
 	if strings.Contains(readPage(t, pub, "help/index.html"), "application/ld+json") {
 		t.Error("help page carries JSON-LD")
 	}
-	if !strings.Contains(readPage(t, pub, "de/spec/v1/index.html"), `<link rel="alternate" type="text/markdown" href="/de/spec/v1/index.md">`) {
+	if !strings.Contains(readPage(t, pub, "de/spec/index.html"), `<link rel="alternate" type="text/markdown" href="/de/spec/index.md">`) {
 		t.Error("spec page does not point to its Markdown version")
 	}
 	llms := readPage(t, pub, "llms.txt")

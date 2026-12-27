@@ -25,18 +25,19 @@ unsafe = false
 home = ["HTML"]
 
 # Own mounts replace the defaults, so they are listed again. The spec files
-# are mounted as they are, without front matter (Spec pages: design §6.3).
+# are mounted as they are, without front matter (Spec pages: design §6.3);
+# what a front matter would say comes from the cascade below.
 [[module.mounts]]
 source = "content"
 target = "content"
 
 [[module.mounts]]
 source = "../spec/US3-SPEC.en.md"
-target = "content/spec/v1/index.md"
+target = "content/spec/index.md"
 
 [[module.mounts]]
 source = "../spec/US3-SPEC.md"
-target = "content/spec/v1/index.de.md"
+target = "content/spec/index.de.md"
 
 [[module.mounts]]
 source = "layouts"
@@ -57,6 +58,15 @@ target = "i18n"
 [[module.mounts]]
 source = "data"
 target = "data"
+
+# One document describes every format version, so its address carries none;
+# /spec/v1/ was its first address and stays as a redirect (design §6).
+[[cascade]]
+type = "spec"
+outputs = ["html", "markdown"]
+aliases = ["/spec/v1/"]
+[cascade.target]
+path = "/spec"
 
 # German entries live under /de/neu/ like their list page.
 [languages.de.permalinks.page]

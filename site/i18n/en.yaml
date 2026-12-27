@@ -37,7 +37,7 @@
 - id: tile_spec_title
   translation: "Specification"
 - id: tile_spec_body
-  translation: "Token, key derivation, message IDs, ZIP layout, PAR2. Described completely and openly, in German and English, so anyone can build their own tools."
+  translation: "Token, key derivation, message IDs, ZIP and 7z layout, PAR2. Described completely and openly, in German and English, so anyone can build their own tools."
 - id: how_title
   translation: "How US3 works"
 - id: how_1_title
@@ -129,7 +129,7 @@
 - id: spec_hero_title
   translation: "One token. Everything else follows from it."
 - id: spec_hero_body
-  translation: "US3 describes how a single file lies on Usenet as an encrypted ZIP stream, so that it can be played directly and still remains an ordinary ZIP. Where each piece lies and how it opens is computed from a single secret."
+  translation: "US3 describes how a file or a whole folder lies on Usenet as an encrypted stream, so that it can be played directly and still remains an ordinary ZIP or 7z archive. Where each piece lies and how it opens is computed from a single secret."
 - id: spec_stand
   translation: "As of"
 - id: spec_as_markdown
@@ -149,7 +149,7 @@
 - id: spec_path_2_body
   translation: "ZIP password and message IDs via HMAC-SHA-256"
 - id: spec_path_3_title
-  translation: "ZIP stream"
+  translation: "ZIP or 7z stream"
 - id: spec_path_3_body
   translation: "AES-256, split into equally sized articles, yEnc"
 - id: spec_path_4_title
@@ -171,7 +171,7 @@
 - id: spec_prop_3_title
   translation: "Backwards compatible"
 - id: spec_prop_3_body
-  translation: "All articles in order are a valid ZIP file per WinZip AE-2. 7-Zip opens it with the derived password."
+  translation: "All articles in order are a valid ZIP file per WinZip AE-2, a folder a valid 7z archive. 7-Zip opens either with the derived password."
 - id: spec_toc
   translation: "Contents"
 - id: spec_toc_aria
